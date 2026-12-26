@@ -1157,22 +1157,31 @@ function showApp(){
 async function loadInitialData(){
   if(state.user) await initialize(state.user);
 }
-       async function signOut(){
+  let signingOut=false;
+  async function signOut(){
+    if(signingOut)return;
+    signingOut=true;
+    const buttons=[$("menuLogoutBtn"),$("logoutBtn")].filter(Boolean);
+    buttons.forEach(button=>{button.disabled=true;button.setAttribute("aria-busy","true");});
+    // Tear down local UI and cached identity first, so sign-out works even offline.
+    try{cleanupCall().catch(()=>{});}catch(e){}
+    try{cleanChannels();}catch(e){}
+    state.user=null;
+    state.profile=null;
+    state.conversation=null;
+    state.initializedUserId=null;
+    try{localStorage.removeItem(OFFLINE_USER_KEY);}catch(e){}
+    showSignedOut();
+    $("mainMenu")?.classList.add("hidden");
+    $("profileModal")?.classList.add("hidden");
+    // Local scope clears this device's session without waiting for a server round-trip.
     try{
-      await cleanupCall();
-      if(callState.incomingChannel){
-        await db.removeChannel(callState.incomingChannel);
-        callState.incomingChannel=null;
-      }
-      const {error}=await db.auth.signOut();
-      if(error)throw error;
-      cleanChannels();
-      state.user=null;
-      state.conversation=null;
-      try{localStorage.removeItem(OFFLINE_USER_KEY);}catch(e){}
-      showSignedOut();
-    }catch(e){
-      toast("Could not sign out: "+errorText(e));
+      const {error}=await db.auth.signOut({scope:"local"});
+      if(error)console.warn("Local sign-out cleanup:",error.message);
+    }catch(e){console.warn("Local sign-out cleanup:",e);}
+    finally{
+      signingOut=false;
+      buttons.forEach(button=>{button.disabled=false;button.removeAttribute("aria-busy");});
     }
   }
 
