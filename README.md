@@ -32,7 +32,7 @@ Storage buckets are isolated as `unic-profile-pictures`, `unic-status-media` and
 
 - Email/password sign-in, registration and password recovery
 - Profiles, profile photos, online presence and people search
-- Direct conversations, text messages, replies, delete-for-me and delete-for-everyone
+- Direct and group conversations, text messages, replies, delete-for-me and delete-for-everyone\n- Message reactions (❤️ 😂 👍) with realtime updates\n- Delivered/read receipt indicators, including group read counts
 - Image/video attachments and voice notes
 - 24-hour text, image and video status updates with view tracking
 - Voice/video calling with WebRTC signalling and call history
@@ -48,6 +48,6 @@ Storage buckets are isolated as `unic-profile-pictures`, `unic-status-media` and
 
 ## Validation
 
-The isolated tables, RLS policies and storage buckets have been created in the active project. The frontend has been switched from the paused project to the active project and its table/bucket references have been updated.
+The isolated tables, RLS policies and storage buckets have been created in the active project. Group creation is handled by a security-definer RPC that validates selected users and adds the creator as owner. Reactions and read receipts are included in Supabase Realtime. The frontend has been switched from the paused project to the active project and its table/bucket references have been updated.
 
 A real account sign-in, media upload, two-device message exchange, push delivery and live WebRTC call have not yet been tested. Complete those tests before treating the app as production-ready.
