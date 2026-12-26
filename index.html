@@ -167,16 +167,30 @@
       <div id="statusChoiceView" class="status-choices">
         <button id="createTextStatusBtn" class="sheet-option" type="button"><span class="sheet-icon"><svg><use href="#i-type"/></svg></span><span><strong>Text status</strong><small>Share a thought</small></span></button>
         <button id="mediaStatusOption" class="sheet-option" type="button"><span class="sheet-icon green"><svg><use href="#i-image"/></svg></span><span><strong>Photo or video</strong><small>Choose media from your device</small></span></button>
+        <button id="voiceStatusOption" class="sheet-option" type="button"><span class="sheet-icon green">🎙️</span><span><strong>Voice status</strong><small>Record and share a voice note</small></span></button>
       </div>
       <div id="textStatusEditor" class="hidden"><textarea id="textStatusInput" maxlength="700" placeholder="What’s on your mind?"></textarea><div class="status-colors"><button type="button" data-color="#087f5b" aria-label="Green"></button><button type="button" data-color="#344e8c" aria-label="Blue"></button><button type="button" data-color="#784b87" aria-label="Purple"></button><button type="button" data-color="#9a5b34" aria-label="Orange"></button></div><button id="postTextStatus" class="primary-btn" type="button">Post status</button></div>
       <input id="statusMediaInput" type="file" accept="image/*,video/*" hidden>
+      <div id="voiceStatusEditor" class="hidden voice-status-editor">
+        <p>Record a voice update (up to 60 seconds).</p>
+        <div id="voiceStatusDuration">0:00</div>
+        <button id="startVoiceStatus" class="primary-btn" type="button">Start recording</button>
+        <button id="stopVoiceStatus" class="primary-btn hidden" type="button">Stop recording</button>
+        <audio id="voiceStatusPreview" class="hidden" controls playsinline></audio>
+        <button id="recordVoiceAgain" class="secondary-btn hidden" type="button">Record again</button>
+        <button id="postVoiceStatus" class="primary-btn hidden" type="button">Share voice status</button>
+      </div>
       <div id="mediaStatusEditor" class="hidden"><div id="statusMediaPreview" class="media-preview"></div><input id="mediaStatusCaption" placeholder="Add a caption (optional)" maxlength="300"><button id="postMediaStatus" class="primary-btn" type="button">Share update</button></div>
     </div>
   </div>
   <div id="statusViewer" class="status-viewer hidden" role="dialog" aria-modal="true">
-    <header><button id="closeStatusViewer" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button><strong id="statusViewerName">Status</strong><span id="statusViewerTime"></span></header>
+    <header class="status-viewer-header"><button id="closeStatusViewer" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button><img id="statusViewerAvatar" class="status-viewer-avatar hidden" alt=""><span id="statusViewerAvatarFallback" class="status-viewer-avatar-fallback hidden">U</span><div class="status-viewer-heading"><strong id="statusViewerName">Status</strong><span id="statusViewerTime"></span></div></header>
     <div id="statusViewerProgress" class="status-viewer-progress"></div><div id="statusViewerContent" class="status-viewer-content"></div>
-    <button id="statusLikeBtn" class="status-like-btn hidden" type="button">♡ Like</button>
+    <div class="status-viewer-footer">
+      <button id="statusViewCountBtn" class="status-view-count hidden" type="button"><span>◉</span><strong id="statusViewCount">0</strong><small>Views</small></button>
+      <button id="statusLikeBtn" class="status-like-btn hidden" type="button">♡ Like</button>
+      <button id="statusShareBtn" class="status-share-btn" type="button"><span>↗</span><small>Share</small></button>
+    </div>
     <div id="statusViewerViews" class="status-viewer-views hidden">
       <div id="statusViewerHandle" class="status-viewer-handle"><span></span><small>Swipe up to see viewers and likes</small></div>
       <strong id="statusViewerViewHeading">Viewed by · 0</strong>
