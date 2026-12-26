@@ -231,7 +231,9 @@
   border: 0;
   background: #202923;
   color: white;
-  padding: 11px 15px
+  padding: 11px 15px;
+}
+
 .status-viewer-views{
   padding:12px;
   background:#fff;
