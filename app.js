@@ -113,7 +113,7 @@ detail.append(presence);if(conversation?.lastMessage){const preview=document.cre
   async function startConversation(otherId){try{const {data,error}=await db.rpc("start_unic_direct_conversation",{p_other_user_id:otherId});if(error)throw error;if(!data)throw new Error("No conversation was returned.");await loadConversations();const profile=state.people.find(p=>p.id===otherId)||await fetchProfile(otherId);await openConversation(data,profile);}catch(e){toast("Could not start conversation: "+errorText(e));}}
   async function openConversation(id,profile){state.conversation=id;state.partner=profile||await fetchProfileFromConversation(id);state.conversationType=state.partner?.isGroup?"group":"direct";state.loaded.clear();if(state.messageChannel)await db.removeChannel(state.messageChannel);$("chatEmptyState").classList.add("hidden");$("chatActive").classList.remove("hidden");$("chatPanel").classList.add("mobile-open");$("partnerName").textContent=state.partner?.display_name||"Private conversation";$("connectionStatus").textContent=state.conversationType==="group"?"Group conversation · "+(state.partner.memberCount||"multiple")+" members":"Private conversation";setPartnerAvatar(state.partner?.avatar_path);$("partnerAvatarFallback").textContent=(state.partner?.display_name||"U").slice(0,1).toUpperCase();$("audioCallMenuItem").classList.toggle("hidden",state.conversationType==="group");$("videoCallMenuItem").classList.toggle("hidden",state.conversationType==="group");setComposerEnabled(false);ui.messages.replaceChildren();const loading=document.createElement("div");loading.className="system-message";loading.textContent="Loading messages…";ui.messages.append(loading);await loadMessages();setComposerEnabled(true);subscribeMessages(id);$("messageInput").focus();renderPeople();}
   async function fetchProfileFromConversation(id){const {data:members}=await db.from("unic_conversation_members").select("user_id").eq("conversation_id",id);const other=members?.find(m=>m.user_id!==state.user.id);return other?fetchProfile(other.user_id):null;}
-  async function loadMessages(){const {data,error}=await db.from("unic_messages").select("*").eq("conversation_id",state.conversation).eq("deleted_for_everyone",false).order("created_at",{ascending:true});if(error){renderSystem("Unable to load messages.");toast(errorText(error));return;}const {data:hidden}=await db.from("unic_message_user_hides").select("message_id").eq("user_id",state.user.id);const hiddenIds=new Set((hidden||[]).map(x=>x.message_id));const visible=(data||[]).filter(m=>!hiddenIds.has(m.id));const incoming=visible.filter(m=>m.sender_id!==state.user.id);if(incoming.length){const receipts=incoming.map(m=>({message_id:m.id,user_id:state.user.id,delivered_at:new Date().toISOString(),read_at:new Date().toISOString()}));const {error:receiptError}=await db.from("unic_message_receipts").upsert(receipts,{onConflict:"message_id,user_id",ignoreDuplicates:true});if(receiptError)console.warn("Read receipts could not be saved:",receiptError);}const sentIds=visible.filter(m=>m.sender_id===state.user.id).map(m=>m.id);state.receipts=new Map();if(sentIds.length){const {data:receiptRows}=await db.from("unic_message_receipts").select("message_id,delivered_at,read_at").in("message_id",sentIds);for(const row of receiptRows||[]){const current=state.receipts.get(row.message_id)||{deliveredCount:0,readCount:0};if(row.delivered_at)current.deliveredCount++;if(row.read_at)current.readCount++;state.receipts.set(row.message_id,current);}}ui.messages.replaceChildren();if(!visible.length)renderSystem("Your conversation starts here.");for(const message of visible)await renderMessage(message);saveOfflineMessages(visible).catch(()=>{});scrollBottom();}
+  async function loadMessages(){const {data,error}=await db.from("unic_messages").select("*").eq("conversation_id",state.conversation).eq("deleted_for_everyone",false).order("created_at",{ascending:true});if(error){const cached=await loadOfflineMessages(state.conversation).catch(()=>[]);ui.messages.replaceChildren();if(!cached.length){renderSystem("Offline · no saved messages for this chat yet.");return;}for(const m of cached)await renderMessage(m);renderSystem("Offline mode · saved messages");scrollBottom();return;}const {data:hidden}=await db.from("unic_message_user_hides").select("message_id").eq("user_id",state.user.id);const hiddenIds=new Set((hidden||[]).map(x=>x.message_id));const visible=(data||[]).filter(m=>!hiddenIds.has(m.id));const incoming=visible.filter(m=>m.sender_id!==state.user.id);if(incoming.length){const receipts=incoming.map(m=>({message_id:m.id,user_id:state.user.id,delivered_at:new Date().toISOString(),read_at:new Date().toISOString()}));const {error:receiptError}=await db.from("unic_message_receipts").upsert(receipts,{onConflict:"message_id,user_id",ignoreDuplicates:true});if(receiptError)console.warn("Read receipts could not be saved:",receiptError);}const sentIds=visible.filter(m=>m.sender_id===state.user.id).map(m=>m.id);state.receipts=new Map();if(sentIds.length){const {data:rr}=await db.from("unic_message_receipts").select("message_id,delivered_at,read_at").in("message_id",sentIds);for(const row of rr||[]){const cur=state.receipts.get(row.message_id)||{deliveredCount:0,readCount:0};if(row.delivered_at)cur.deliveredCount++;if(row.read_at)cur.readCount++;state.receipts.set(row.message_id,cur);}}ui.messages.replaceChildren();state.loaded.clear();if(!visible.length)renderSystem("Your conversation starts here.");for(const m of visible)await renderMessage(m);saveOfflineMessages(visible).catch(()=>{});scrollBottom();}
   function renderSystem(text){const el=document.createElement("div");el.className="system-message";el.textContent=text;ui.messages.append(el);}
    function startReply(message) {
   state.replyTo = message;
@@ -289,7 +289,8 @@ if (message.reply_to_message_id) {
     const anyRead=(receipt?.readCount||0)>0;
     const allDelivered=(receipt?.deliveredCount||0)>=totalRecipients;
     ticks.className="message-receipt"+(allRead?" is-read":"");
-    ticks.textContent=allRead?" ✓✓":anyRead||allDelivered?" ✓✓":" ✓";
+    ticks.textContent=message._offlinePending?" ◷":allRead?" ✓✓":anyRead||allDelivered?" ✓✓":" ✓";
+    if(message._offlinePending){ticks.classList.add("is-pending");ticks.title="Waiting for connection";}
     ticks.title=state.conversationType==="group"
       ? "Read by "+(receipt?.readCount||0)+"/"+totalRecipients+" participants"
       : allRead?"Read":allDelivered?"Delivered":"Sent";
@@ -552,24 +553,11 @@ async function deleteMessageForEveryone(message) {
     });
 }
   async function sendTextMessage(body) {
-  const { data, error } = await db
-    .from("unic_messages")
-    .insert({
-      conversation_id: state.conversation,
-      sender_id: state.user.id,
-      body,
-      message_type: "text",
-      reply_to_message_id: state.replyTo?.id || null
-    })
-    .select()
-    .single();
-
-  if (error) throw error;
-
-  cancelReply();
-  renderMessage(data);
-  loadConversations().catch(() => {});
-  notifySend(data.id);
+  const m={id:crypto.randomUUID(),conversation_id:state.conversation,sender_id:state.user.id,body,message_type:"text",reply_to_message_id:state.replyTo?.id||null,created_at:new Date().toISOString(),deleted_for_everyone:false};
+  if(!navigator.onLine){await queueOfflineMessage(m);cancelReply();renderMessage({...m,_offlinePending:true});toast("Saved on this device. It will send when you're online.");return;}
+  const {data,error}=await db.from("unic_messages").insert(m).select().single();
+  if(error){if(isNetworkError(error)){await queueOfflineMessage(m);cancelReply();renderMessage({...m,_offlinePending:true});toast("Connection lost. Message saved for automatic sending.");return;}throw error;}
+  cancelReply();renderMessage(data);loadConversations().catch(()=>{});notifySend(data.id);
 }
   async function notifySend(){console.info("Push delivery is not configured for this Supabase project yet.");}
   function attachmentMimeType(file){
@@ -589,8 +577,14 @@ async function deleteMessageForEveryone(message) {
     })[ext]||"application/octet-stream";
   }
   async function sendAttachment(file,type){if(file.size>50*1024*1024)throw new Error("File must be smaller than 50 MB.");const ext=(file.name.split(".").pop()||"bin").toLowerCase();const path=`${state.conversation}/${state.user.id}/${crypto.randomUUID()}.${ext}`;const {error:uploadError}=await db.storage.from("unic-chat-media").upload(path,file,{contentType:attachmentMimeType(file),upsert:false});if(uploadError)throw uploadError;const {data,error}=await db.from("unic_messages").insert({conversation_id:state.conversation,sender_id:state.user.id,message_type:type,body:type==="file"?file.name:null,attachment_path:path}).select().single();if(error){await db.storage.from("unic-chat-media").remove([path]);throw error;}renderMessage(data);notifySend(data.id);}
-  async function openOfflineDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open("uni-chat-local",1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("messages"))req.result.createObjectStore("messages",{keyPath:"cacheKey"});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-  async function saveOfflineMessages(messages){if(!state.user||!state.conversation||!messages.length||!("indexedDB" in window))return;const dbx=await openOfflineDB();return new Promise((resolve,reject)=>{const tx=dbx.transaction("messages","readwrite");messages.forEach(m=>tx.objectStore("messages").put({cacheKey:`${state.user.id}:${state.conversation}:${m.id}`,userId:state.user.id,conversationId:state.conversation,message:m}));tx.oncomplete=()=>{dbx.close();resolve();};tx.onerror=()=>{dbx.close();reject(tx.error);};});}
+  async function openOfflineDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open("uni-chat-local",2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("messages"))d.createObjectStore("messages",{keyPath:"cacheKey"});if(!d.objectStoreNames.contains("outbox"))d.createObjectStore("outbox",{keyPath:"id"});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+  async function saveOfflineMessages(ms){if(!state.user||!state.conversation||!ms.length||!("indexedDB"in window))return;const d=await openOfflineDB();return new Promise((ok,no)=>{const t=d.transaction("messages","readwrite");ms.forEach(m=>t.objectStore("messages").put({cacheKey:state.user.id+":"+state.conversation+":"+m.id,userId:state.user.id,conversationId:state.conversation,message:m}));t.oncomplete=()=>{d.close();ok();};t.onerror=()=>{d.close();no(t.error);};});}
+  async function loadOfflineMessages(cid){if(!state.user)return[];const d=await openOfflineDB();return new Promise((ok,no)=>{const t=d.transaction(["messages","outbox"],"readonly"),all=[];const a=t.objectStore("messages").getAll(),b=t.objectStore("outbox").getAll();a.onsuccess=()=>{for(const x of a.result||[])if(x.userId===state.user.id&&x.conversationId===cid)all.push(x.message);};b.onsuccess=()=>{for(const x of b.result||[])if(x.sender_id===state.user.id&&x.conversation_id===cid)all.push({...x,_offlinePending:true});};t.oncomplete=()=>{d.close();ok([...new Map(all.map(x=>[x.id,x])).values()].sort((x,y)=>new Date(x.created_at)-new Date(y.created_at)));};t.onerror=()=>{d.close();no(t.error);};});}
+  async function queueOfflineMessage(m){const d=await openOfflineDB();return new Promise((ok,no)=>{const t=d.transaction("outbox","readwrite");t.objectStore("outbox").put(m);t.oncomplete=()=>{d.close();ok();};t.onerror=()=>{d.close();no(t.error);};});}
+  async function removeQueuedMessage(id){const d=await openOfflineDB();return new Promise((ok,no)=>{const t=d.transaction("outbox","readwrite");t.objectStore("outbox").delete(id);t.oncomplete=()=>{d.close();ok();};t.onerror=()=>{d.close();no(t.error);};});}
+  function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fetch|network|offline|connection|timeout/i.test(e?.message||"");}
+  async function flushOfflineOutbox(){if(!state.user||!navigator.onLine)return;const d=await openOfflineDB();const rows=await new Promise((ok,no)=>{const t=d.transaction("outbox","readonly"),r=t.objectStore("outbox").getAll();r.onsuccess=()=>ok(r.result||[]);t.onerror=()=>no(t.error);});d.close();for(const m of rows){if(m.sender_id!==state.user.id)continue;const {error}=await db.from("unic_messages").upsert(m,{onConflict:"id",ignoreDuplicates:true});if(error){if(isNetworkError(error))break;console.error("Queued message rejected:",error);continue;}await removeQueuedMessage(m.id);if(state.conversation===m.conversation_id)await refreshMessages().catch(()=>{});loadConversations().catch(()=>{});}}
+  function updateNetworkStatus(){if(!navigator.onLine){if($("connectionStatus"))$("connectionStatus").textContent="Offline · messages will send when connected";return;}if($("connectionStatus"))$("connectionStatus").textContent="Back online · syncing…";flushOfflineOutbox().then(()=>{if($("connectionStatus"))$("connectionStatus").textContent="Connected";}).catch(e=>console.warn(e));}
   async function loadStatuses(){
     if(!state.user)return;
     ui.statusList.replaceChildren();
@@ -1013,6 +1007,7 @@ await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncom
     finally{button.disabled=false;button.textContent="Create group";}
   }
   function bindEvents(){
+     window.addEventListener("online",updateNetworkStatus);window.addEventListener("offline",updateNetworkStatus);updateNetworkStatus();
      $("cancelReplyBtn").addEventListener("click", cancelReply);
     $("createGroupBtn").addEventListener("click",openGroupModal);
     $("closeForwardModal").addEventListener("click",()=>$("forwardModal").classList.add("hidden"));
@@ -1215,4 +1210,5 @@ async function loadInitialData(){
       showSignedOut();
     }
   }).catch(e=>showAuthError(errorText(e)));
+  if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(e=>console.warn("Offline shell registration:",e)));}
 })();
