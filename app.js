@@ -749,6 +749,7 @@ await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncom
     $("groupSelectedCount").textContent=selectedGroupMembers.size+" selected";
   }
   const selectedGroupMembers=new Set();
+  let messageToForward=null;
   async function createGroup(){
     const title=$("groupNameInput").value.trim();
     if(!title||title.length>60){toast("Enter a group name (up to 60 characters).");return;}
