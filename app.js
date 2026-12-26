@@ -615,6 +615,7 @@ await loadPeople();
 await startPresence();
 await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncomingCalls().catch(e=>console.warn("Incoming call setup:",e));loadCallHistory().catch(e=>console.warn("Call history:",e));setComposerEnabled(false);}catch(e){state.initializedUserId=null;console.error(e);toast("Some account data could not be loaded: "+errorText(e));}}
   function openGroupModal(){
+    selectedGroupMembers.clear();
     $("groupNameInput").value="";
     $("groupMemberSearch").value="";
     $("groupMemberList").replaceChildren();
