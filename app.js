@@ -657,10 +657,23 @@ async function deleteMessageForEveryone(message) {
     const panel=$("statusViewerViews"),handle=$("statusViewerHandle");
     if(panel.dataset.swipeReady)return;
     panel.dataset.swipeReady="true";
-    let startY=0;
-    handle.addEventListener("touchstart",e=>{startY=e.touches[0].clientY;e.stopPropagation();},{passive:true});
-    handle.addEventListener("touchend",e=>{const delta=startY-e.changedTouches[0].clientY;if(Math.abs(delta)>25)panel.classList.toggle("expanded",delta>0);e.stopPropagation();},{passive:true});
+    let startY=0,startX=0,startTarget=null;
+    panel.addEventListener("touchstart",e=>{
+      if(!e.touches.length)return;
+      startY=e.touches[0].clientY;startX=e.touches[0].clientX;startTarget=e.target;
+    },{passive:true});
+    panel.addEventListener("touchend",e=>{
+      if(!e.changedTouches.length)return;
+      const dy=startY-e.changedTouches[0].clientY,dx=startX-e.changedTouches[0].clientX;
+      if(Math.abs(dy)<30||Math.abs(dy)<Math.abs(dx)*1.2)return;
+      if(dy>0){panel.classList.add("expanded");}
+      else if(startTarget===handle||handle.contains(startTarget)||startTarget===panel.querySelector("strong")){panel.classList.remove("expanded");}
+    },{passive:true});
     handle.addEventListener("click",e=>{e.stopPropagation();panel.classList.toggle("expanded");});
+    handle.setAttribute("role","button");
+    handle.setAttribute("tabindex","0");
+    handle.setAttribute("aria-label","Swipe up to see who viewed your status");
+    handle.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();panel.classList.toggle("expanded");}});
   }
   async function loadStatusViewers(item){
     const panel=$("statusViewerViews"),list=$("statusViewerViewList");
