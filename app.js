@@ -676,27 +676,74 @@ async function deleteMessageForEveryone(message) {
     handle.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();panel.classList.toggle("expanded");}});
   }
   async function loadStatusViewers(item){
-    const panel=$("statusViewerViews"),list=$("statusViewerViewList");
-    setupStatusViewerSwipe();panel.classList.remove("expanded");panel.classList.add("hidden");list.replaceChildren();
+    const panel=$("statusViewerViews"),list=$("statusViewerViewList"),likeList=$("statusViewerLikeList");
+    const likeButton=$("statusLikeBtn");
+    setupStatusViewerSwipe();
+    panel.classList.remove("expanded");
+    panel.classList.add("hidden");
+    list.replaceChildren();
+    likeList.replaceChildren();
+    likeButton.classList.toggle("hidden",item.user_id===state.user.id);
+    likeButton.disabled=true;
+    const [{data:likes,error:likesError},{data:views,error:viewsError}]=await Promise.all([
+      db.from("unic_status_likes").select("liker_id,created_at").eq("status_id",item.id).order("created_at",{ascending:false}),
+      item.user_id===state.user.id
+        ?db.from("unic_status_views").select("viewer_id,viewed_at").eq("status_id",item.id).order("viewed_at",{ascending:false})
+        :Promise.resolve({data:[],error:null})
+    ]);
+    if(likesError)console.warn("Status likes:",likesError);
+    if(viewsError)console.warn("Status views:",viewsError);
+    const likeRows=likes||[],viewRows=views||[];
+    const liked=likeRows.some(row=>row.liker_id===state.user.id);
+    likeButton.textContent=(liked?"♥ Liked":"♡ Like")+(likeRows.length?" · "+likeRows.length:"");
+    likeButton.classList.toggle("is-liked",liked);
+    likeButton.disabled=false;
+    $("statusViewerLikeHeading").textContent="❤️ Liked by · "+likeRows.length;
+    $("statusViewerViewHeading").textContent="Viewed by · "+viewRows.length;
     if(item.user_id!==state.user.id)return;
-    const {data:views,error}=await db.from("unic_status_views").select("viewer_id,viewed_at").eq("status_id",item.id).order("viewed_at",{ascending:false});
-    if(error){console.warn(error);return;}
-    const heading=panel.querySelector("strong");heading.textContent="Viewed by · "+(views||[]).length;
-    if(!views?.length){const empty=document.createElement("small");empty.className="status-viewers-empty";empty.textContent="No views yet";list.append(empty);panel.classList.remove("hidden");return;}
-    const ids=[...new Set(views.map(v=>v.viewer_id))];
-    const {data:profiles}=await db.from("unic_profiles").select("id,display_name,username,avatar_path").in("id",ids);
-    const map=new Map((profiles||[]).map(p=>[p.id,p]));
-    views.forEach(view=>{
-      const p=map.get(view.viewer_id)||{},row=document.createElement("div");row.className="status-viewer-person";
+    const ids=[...new Set([...viewRows.map(v=>v.viewer_id),...likeRows.map(v=>v.liker_id)])];
+    let map=new Map();
+    if(ids.length){
+      const {data:profiles,error}=await db.from("unic_profiles").select("id,display_name,username,avatar_path").in("id",ids);
+      if(error)console.warn("Status engagement profiles:",error);
+      map=new Map((profiles||[]).map(p=>[p.id,p]));
+    }
+    function addPerson(list,userId,time){
+      const p=map.get(userId)||{},row=document.createElement("div");row.className="status-viewer-person";
       const identity=document.createElement("span");identity.className="status-viewer-identity";
       const src=avatarUrl(p.avatar_path);
       if(src){const img=document.createElement("img");img.src=src;img.alt="";identity.append(img);}
       else{const fallback=document.createElement("span");fallback.className="status-viewer-avatar-fallback";fallback.textContent=(p.display_name||"U").slice(0,1).toUpperCase();identity.append(fallback);}
       const name=document.createElement("span");name.textContent=p.display_name||p.username||"User";identity.append(name);
-      const time=document.createElement("small");time.textContent=new Date(view.viewed_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
-      row.append(identity,time);list.append(row);
-    });
+      const stamp=document.createElement("small");stamp.textContent=time?new Date(time).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"";
+      row.append(identity,stamp);list.append(row);
+    }
+    if(!viewRows.length){const empty=document.createElement("small");empty.className="status-viewers-empty";empty.textContent="No views yet";list.append(empty);}
+    else viewRows.forEach(view=>addPerson(list,view.viewer_id,view.viewed_at));
+    if(!likeRows.length){const empty=document.createElement("small");empty.className="status-viewers-empty";empty.textContent="No likes yet";likeList.append(empty);}
+    else likeRows.forEach(like=>addPerson(likeList,like.liker_id,like.created_at));
     panel.classList.remove("hidden");
+  }
+  async function toggleStatusLike(){
+    const item=state.activeStatuses[state.activeStatusIndex],button=$("statusLikeBtn");
+    if(!item||item.user_id===state.user.id||button.disabled)return;
+    button.disabled=true;
+    try{
+      const {data:existing,error:readError}=await db.from("unic_status_likes").select("status_id").eq("status_id",item.id).eq("liker_id",state.user.id).maybeSingle();
+      if(readError)throw readError;
+      if(existing){
+        const {error}=await db.from("unic_status_likes").delete().eq("status_id",item.id).eq("liker_id",state.user.id);
+        if(error)throw error;
+      }else{
+        const {error}=await db.from("unic_status_likes").insert({status_id:item.id,liker_id:state.user.id});
+        if(error)throw error;
+      }
+      await loadStatusViewers(item);
+    }catch(error){
+      console.error("Status like failed:",error);
+      toast("Could not update your like: "+errorText(error));
+      button.disabled=false;
+    }
   }
   async function renderStatus(){
     clearTimeout(state.statusTimer);
@@ -943,7 +990,7 @@ await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncom
     $("myStatusAction").addEventListener("click",openActionSheet);$("myStatusViewBtn").addEventListener("click",async()=>{const button=$("myStatusViewBtn");button.disabled=true;try{await loadStatuses();const mine=state.statusGroups.get(state.user.id)||[];if(mine.length)await openStatusViewer(mine,"Your status");else openActionSheet();}catch(error){toast("Could not load your status: "+errorText(error));}finally{button.disabled=false;}});$("cancelActionSheet").addEventListener("click",closeActionSheet);$("actionSheet").addEventListener("click",e=>{if(e.target===$("actionSheet"))closeActionSheet();});$("addStatusAction").addEventListener("click",()=>{closeActionSheet();openStatusComposer();});$("changeProfilePhotoBtn").addEventListener("click",()=>{closeActionSheet();$("profilePhotoInput").click();});
     $("profilePhotoInput").addEventListener("change",e=>{uploadProfilePhoto(e.target.files?.[0]);e.target.value="";});$("closeStatusComposer").addEventListener("click",closeStatusComposer);$("createTextStatusBtn").addEventListener("click",()=>{$("statusChoiceView").classList.add("hidden");$("textStatusEditor").classList.remove("hidden");});$("mediaStatusOption").addEventListener("click",()=>$("statusMediaInput").click());
         $("statusMediaInput").addEventListener("change",e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith("image/")&&!file.type.startsWith("video/")){toast("Choose a photo or video.");return;}if(file.size>50*1024*1024){toast("Media must be smaller than 50 MB.");return;}state.selectedFile=file;if(state.previewUrl)URL.revokeObjectURL(state.previewUrl);state.previewUrl=URL.createObjectURL(file);const box=$("statusMediaPreview");box.replaceChildren();const el=document.createElement(file.type.startsWith("video/")?"video":"img");el.src=state.previewUrl;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;}else el.alt="Status preview";box.append(el);$("statusChoiceView").classList.add("hidden");$("mediaStatusEditor").classList.remove("hidden");});$("postTextStatus").addEventListener("click",postTextStatus);$("postMediaStatus").addEventListener("click",postMediaStatus);document.querySelectorAll("[data-color]").forEach(btn=>btn.addEventListener("click",()=>{state.statusColor=btn.dataset.color;$("textStatusEditor").style.background=state.statusColor;$("textStatusEditor").style.color="#fff";}));
-    $("closeStatusViewer").addEventListener("click",closeStatusViewer);$("statusViewerContent").addEventListener("click",e=>{if(e.target.closest("video"))return;if(Date.now()-statusSwipeAt<500)return;const rect=$("statusViewerContent").getBoundingClientRect();advanceStatus(e.clientX>rect.left+rect.width/2?1:-1);});
+    $("closeStatusViewer").addEventListener("click",closeStatusViewer);$("statusLikeBtn").addEventListener("click",toggleStatusLike);$("statusViewerContent").addEventListener("click",e=>{if(e.target.closest("video"))return;if(Date.now()-statusSwipeAt<500)return;const rect=$("statusViewerContent").getBoundingClientRect();advanceStatus(e.clientX>rect.left+rect.width/2?1:-1);});
     let statusTouchX=0,statusTouchY=0,statusSwipeAt=0;$("statusViewerContent").addEventListener("touchstart",e=>{statusTouchX=e.touches[0].clientX;statusTouchY=e.touches[0].clientY;},{passive:true});$("statusViewerContent").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-statusTouchX,dy=e.changedTouches[0].clientY-statusTouchY;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)){statusSwipeAt=Date.now();advanceStatus(dx<0?1:-1);}},{passive:true});
     $("saveProfileBtn").addEventListener("click",saveProfile);document.querySelectorAll(".close-modal").forEach(b=>b.addEventListener("click",()=>b.closest(".modal-backdrop").classList.add("hidden")));$("profileModal").addEventListener("click",e=>{if(e.target===$("profileModal"))$("profileModal").classList.add("hidden");});
      ui.voice.addEventListener("click", startVoiceRecording);
