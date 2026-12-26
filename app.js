@@ -298,35 +298,33 @@ if (message.reply_to_message_id) {
   const {data:reactionRows}=await db.from("unic_message_reactions").select("reaction,user_id").eq("message_id",message.id);
   const counts=new Map();
   for(const item of reactionRows||[]){const entry=counts.get(item.reaction)||{count:0,mine:false};entry.count++;entry.mine=entry.mine||item.user_id===state.user.id;counts.set(item.reaction,entry);}
-  for(const [emoji,entry] of counts){const chip=document.createElement("button");chip.type="button";chip.className="reaction-chip"+(entry.mine?" mine":"");chip.textContent=emoji+" "+entry.count;chip.addEventListener("click",()=>toggleMessageReaction(message,emoji));reactionTray.append(chip);}
-  for(const emoji of ["❤️","😂","👍"]){const quick=document.createElement("button");quick.type="button";quick.className="reaction-quick";quick.textContent=emoji;quick.setAttribute("aria-label","React "+emoji);quick.addEventListener("click",()=>toggleMessageReaction(message,emoji));reactionTray.append(quick);}
-  wrap.append(reactionTray);
+  for(const [emoji,entry] of counts){const chip=document.createElement("button");chip.type="button";chip.className="reaction-chip"+(entry.mine?" mine":"");chip.textContent=emoji+" "+entry.count;chip.setAttribute("aria-label",emoji+" reaction, "+entry.count);chip.addEventListener("click",()=>toggleMessageReaction(message,emoji));reactionTray.append(chip);}
+  if(counts.size)wrap.append(reactionTray);
   ui.messages.append(wrap);
 
   let holdTimer = null;
   let holdStart = null;
-
+  let longPressed = false;
   const clearHold = () => {
     if (holdTimer) clearTimeout(holdTimer);
     holdTimer = null;
   };
 
   wrap.addEventListener("pointerdown", event => {
-    if (event.target.closest("audio,video,button")) return;
-
+    if (event.target.closest("audio,video,button,a") || event.pointerType==="mouse" && event.button!==0) return;
     holdStart = { x: event.clientX, y: event.clientY };
+    longPressed = false;
     clearHold();
-
     holdTimer = setTimeout(() => {
-      showMessageMenu(message, holdStart.x, holdStart.y);
+      longPressed = true;
+      wrap.dataset.longPressed = "true";
+      showReactionPicker(message, holdStart.x, holdStart.y);
       holdTimer = null;
-    }, 550);
+    }, 500);
   });
 
   wrap.addEventListener("pointermove", event => {
-    if (holdStart && Math.hypot(event.clientX - holdStart.x, event.clientY - holdStart.y) > 12) {
-      clearHold();
-    }
+    if (holdStart && Math.hypot(event.clientX - holdStart.x, event.clientY - holdStart.y) > 12) clearHold();
   });
 
   ["pointerup", "pointercancel", "pointerleave"].forEach(type => {
@@ -336,13 +334,69 @@ if (message.reply_to_message_id) {
     });
   });
 
+  wrap.addEventListener("click", event => {
+    if (wrap.dataset.longPressed === "true") {
+      delete wrap.dataset.longPressed;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
+
   wrap.addEventListener("contextmenu", event => {
     event.preventDefault();
-    showMessageMenu(message, event.clientX, event.clientY);
+    showReactionPicker(message, event.clientX, event.clientY);
   });
 
   scrollBottom();
 }
+   function showReactionPicker(message, x, y) {
+  document.getElementById("messageReactionPicker")?.remove();
+  document.getElementById("messageActionMenu")?.remove();
+
+  const picker = document.createElement("div");
+  picker.id = "messageReactionPicker";
+  picker.className = "message-reaction-picker";
+  for (const emoji of ["❤️","😂","😮","😢","🙏","👍"]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = emoji;
+    button.setAttribute("aria-label", "React " + emoji);
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      picker.remove();
+      toggleMessageReaction(message, emoji);
+    });
+    picker.append(button);
+  }
+  const more = document.createElement("button");
+  more.type = "button";
+  more.className = "reaction-more";
+  more.textContent = "⋯";
+  more.setAttribute("aria-label", "More message actions");
+  more.addEventListener("click", event => {
+    event.stopPropagation();
+    picker.remove();
+    showMessageMenu(message, x, y);
+  });
+  picker.append(more);
+  document.body.append(picker);
+
+  const left = Math.max(8, Math.min(x - picker.offsetWidth / 2, window.innerWidth - picker.offsetWidth - 8));
+  const top = Math.max(8, Math.min(y - picker.offsetHeight - 14, window.innerHeight - picker.offsetHeight - 8));
+  picker.style.left = left + "px";
+  picker.style.top = top + "px";
+
+  setTimeout(() => {
+    const close = event => {
+      if (!picker.contains(event.target)) {
+        picker.remove();
+        document.removeEventListener("pointerdown", close);
+      }
+    };
+    document.addEventListener("pointerdown", close);
+  }, 0);
+}
+
    function showMessageMenu(message, x, y) {
   document.getElementById("messageActionMenu")?.remove();
 
@@ -368,9 +422,6 @@ if (message.reply_to_message_id) {
 
   addOption("↩ Reply", () => startReply(message));
   addOption("↗ Forward", () => openForwardModal(message));
-  addOption("❤️ React", () => toggleMessageReaction(message,"❤️"));
-  addOption("😂 React", () => toggleMessageReaction(message,"😂"));
-  addOption("👍 React", () => toggleMessageReaction(message,"👍"));
   addOption("Delete for me", () => deleteMessageForMe(message));
 
   if (message.sender_id === state.user.id) {
