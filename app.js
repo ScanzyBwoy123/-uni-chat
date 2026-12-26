@@ -731,8 +731,8 @@ async function deleteMessageForEveryone(message) {
   }
   function closeStatusViewer(){
     clearTimeout(state.statusTimer);state.statusTimer=null;
-    $("statusViewer").classList.add("hidden");$("statusViewerContent").replaceChildren();
     const video=$("statusViewerContent").querySelector("video");if(video)video.pause();
+    $("statusViewer").classList.add("hidden");$("statusViewerContent").replaceChildren();
   }
   function openActionSheet(){$("actionSheet").classList.remove("hidden");}
   function closeActionSheet(){$("actionSheet").classList.add("hidden");}
