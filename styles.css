@@ -504,3 +504,6 @@
 .status-share-btn{gap:2px!important}
 .status-viewer-views:not(.expanded){transform:translateY(100%)!important}
 @media(max-width:650px){.status-viewer-header{min-height:76px!important;padding-top:calc(10px + env(safe-area-inset-top))!important}.status-viewer-content{padding:8px 18px 128px!important}}
+
+.status-viewer-content{display:flex!important;align-items:center!important;justify-content:center!important;flex-direction:column!important}
+.status-viewer-content>img,.status-viewer-content>video{max-height:100%;max-width:100%;object-fit:contain}
