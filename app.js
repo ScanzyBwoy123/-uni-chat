@@ -693,8 +693,7 @@ function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fe
     likeButton.textContent=(liked?"♥ Liked":"♡ Like")+(likeRows.length?" · "+likeRows.length:"");
     likeButton.classList.toggle("is-liked",liked);
     likeButton.disabled=false;
-    $("statusViewerLikeHeading").textContent="❤️ Liked by · "+likeRows.length;
-    $("statusViewerViewHeading").textContent="Viewed by · "+viewRows.length;
+    $("statusViewerLikeHeading").textContent="Likes";
     if(item.user_id!==state.user.id)return;
     const ids=[...new Set([...viewRows.map(v=>v.viewer_id),...likeRows.map(v=>v.liker_id)])];
     let map=new Map();
@@ -1067,11 +1066,11 @@ function openForwardModal(message){
     $("stopVoiceStatus").addEventListener("click",()=>{if(voiceRecorder?.state==="recording")voiceRecorder.stop();});
     $("recordVoiceAgain").addEventListener("click",()=>{state.selectedFile=null;$("voiceStatusPreview").pause();$("voiceStatusPreview").classList.add("hidden");$("recordVoiceAgain").classList.add("hidden");$("postVoiceStatus").classList.add("hidden");$("startVoiceStatus").classList.remove("hidden");});
     $("postVoiceStatus").addEventListener("click",postMediaStatus);
-    $("statusViewCountBtn").addEventListener("click",()=>{$("statusViewerViews").classList.add("expanded");});
+    $("statusViewCountBtn").addEventListener("click",()=>{$("statusViewerViews").classList.toggle("expanded");});
     $("statusShareBtn").addEventListener("click",shareCurrentStatus);
 
         $("statusMediaInput").addEventListener("change",e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith("image/")&&!file.type.startsWith("video/")){toast("Choose a photo or video.");return;}if(file.size>50*1024*1024){toast("Media must be smaller than 50 MB.");return;}state.selectedFile=file;if(state.previewUrl)URL.revokeObjectURL(state.previewUrl);state.previewUrl=URL.createObjectURL(file);const box=$("statusMediaPreview");box.replaceChildren();const el=document.createElement(file.type.startsWith("video/")?"video":"img");el.src=state.previewUrl;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;}else el.alt="Status preview";box.append(el);$("statusChoiceView").classList.add("hidden");$("mediaStatusEditor").classList.remove("hidden");});$("postTextStatus").addEventListener("click",postTextStatus);$("postMediaStatus").addEventListener("click",postMediaStatus);document.querySelectorAll("[data-color]").forEach(btn=>btn.addEventListener("click",()=>{state.statusColor=btn.dataset.color;$("textStatusEditor").style.background=state.statusColor;$("textStatusEditor").style.color="#fff";}));
-    $("closeStatusViewer").addEventListener("click",closeStatusViewer);$("statusLikeBtn").addEventListener("click",toggleStatusLike);$("statusViewerContent").addEventListener("click",e=>{if(e.target.closest("video"))return;if(Date.now()-statusSwipeAt<500)return;const rect=$("statusViewerContent").getBoundingClientRect();advanceStatus(e.clientX>rect.left+rect.width/2?1:-1);});
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("statusViewer").classList.contains("hidden"))closeStatusViewer();});$("statusLikeBtn").addEventListener("click",toggleStatusLike);$("statusViewerContent").addEventListener("click",e=>{if(e.target.closest("video"))return;if(Date.now()-statusSwipeAt<500)return;const rect=$("statusViewerContent").getBoundingClientRect();advanceStatus(e.clientX>rect.left+rect.width/2?1:-1);});
     let statusTouchX=0,statusTouchY=0,statusSwipeAt=0;$("statusViewerContent").addEventListener("touchstart",e=>{statusTouchX=e.touches[0].clientX;statusTouchY=e.touches[0].clientY;},{passive:true});$("statusViewerContent").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-statusTouchX,dy=e.changedTouches[0].clientY-statusTouchY;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)){statusSwipeAt=Date.now();advanceStatus(dx<0?1:-1);}},{passive:true});
     $("saveProfileBtn").addEventListener("click",saveProfile);document.querySelectorAll(".close-modal").forEach(b=>b.addEventListener("click",()=>b.closest(".modal-backdrop").classList.add("hidden")));$("profileModal").addEventListener("click",e=>{if(e.target===$("profileModal"))$("profileModal").classList.add("hidden");});
      ui.voice.addEventListener("click", startVoiceRecording);
