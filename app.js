@@ -2,6 +2,7 @@
    Uses only schema objects confirmed in the repository source. */
 (() => {
   "use strict";
+  let passwordRecoveryPending = /(?:[?#&])type=recovery(?:&|$)/i.test(window.location.href);
   const SUPABASE_URL = "https://dchmgbhywyvprnhcjuma.supabase.co";
   const SUPABASE_KEY = "sb_publishable_Z7IAXc3Mcot4omAC6Al5EQ_7FR2vk99";
   const db = window.supabase?.createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -851,7 +852,7 @@ await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncom
     ui.signup.addEventListener("submit",async e=>{e.preventDefault();const displayName=$("displayName").value.trim(),username=$("username").value.trim().toLowerCase(),email=$("signupEmail").value.trim(),password=$("signupPassword").value;if(!displayName||displayName.length>40||! /^[a-zA-Z0-9_]{3,20}$/.test(username)||password.length<8){showAuthError("Check your name, username (3–20 letters/numbers/underscores) and password (8+ characters).");return;}const btn=$("signupBtn");btn.disabled=true;btn.textContent="Creating account…";try{const {data,error}=await db.auth.signUp({email,password,options:{emailRedirectTo:location.href.split("#")[0],data:{display_name:displayName,username}}});if(error)throw error;if(data.session)await initialize(data.user);else showAuthMessage("Account created. Check your email to confirm, then sign in.");}catch(err){showAuthError("Registration failed: "+errorText(err));}finally{btn.disabled=false;btn.textContent="Create account";}});
     ui.login.addEventListener("submit",async e=>{e.preventDefault();const btn=$("loginBtn");btn.disabled=true;btn.textContent="Signing in…";try{const {data,error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)throw error;await initialize(data.user);}catch(err){showAuthError("Login failed: "+errorText(err));}finally{btn.disabled=false;btn.textContent="Sign in";}});
     $("recoverBtn").addEventListener("click",async()=>{const email=$("email").value.trim();if(!email){showAuthError("Enter your email address first.");return;}const btn=$("recoverBtn");btn.disabled=true;try{const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});if(error)throw error;showAuthMessage("If an account exists for that email, password reset instructions have been sent.");}catch(e){showAuthError(errorText(e));}finally{btn.disabled=false;}});
-    $("resetPasswordForm").addEventListener("submit",async e=>{e.preventDefault();const password=$("newPassword").value,confirm=$("confirmNewPassword").value;if(password.length<8){showAuthError("Your new password must be at least 8 characters.");return;}if(password!==confirm){showAuthError("The passwords do not match.");return;}const btn=$("saveNewPasswordBtn");btn.disabled=true;btn.textContent="Updating…";try{const {error}=await db.auth.updateUser({password});if(error)throw error;await db.auth.signOut();$("newPassword").value="";$("confirmNewPassword").value="";showLoginMode();showAuthMessage("Your password has been changed. Sign in with your new password.");}catch(err){showAuthError("Could not update password: "+errorText(err));}finally{btn.disabled=false;btn.textContent="Update password";}});
+    $("resetPasswordForm").addEventListener("submit",async e=>{e.preventDefault();const password=$("newPassword").value,confirm=$("confirmNewPassword").value;if(password.length<8){showAuthError("Your new password must be at least 8 characters.");return;}if(password!==confirm){showAuthError("The passwords do not match.");return;}const btn=$("saveNewPasswordBtn");btn.disabled=true;btn.textContent="Updating…";try{const {error}=await db.auth.updateUser({password});if(error)throw error;passwordRecoveryPending=false;await db.auth.signOut();window.history.replaceState(null,"",window.location.pathname);$("newPassword").value="";$("confirmNewPassword").value="";showLoginMode();showAuthMessage("Your password has been changed. Sign in with your new password.");}catch(err){showAuthError("Could not update password: "+errorText(err));}finally{btn.disabled=false;btn.textContent="Update password";}});
     $("backToLoginBtn").addEventListener("click",showLoginMode);
     ui.composer.addEventListener("submit",async e=>{e.preventDefault();const body=ui.message.value.trim();if(!body||!state.conversation)return;ui.send.disabled=true;try{await sendTextMessage(body);ui.message.value="";}catch(err){toast("Message could not be sent: "+errorText(err));}finally{ui.send.disabled=false;ui.message.focus();}});
     $("peopleSearch").addEventListener("input",renderPeople);$("newChatBtn").addEventListener("click",()=>{$("peopleSearch").focus();$("peopleSearch").scrollIntoView({behavior:"smooth",block:"center"});});$("emptyFindPeopleBtn").addEventListener("click",()=>{$("peopleSearch").focus();});
@@ -974,7 +975,13 @@ async function loadInitialData(){
   bindCallEvents();
 
   db.auth.onAuthStateChange((event,session)=>{
-    if(event==="PASSWORD_RECOVERY"){showPasswordResetMode();return;}
+    if(event==="PASSWORD_RECOVERY") passwordRecoveryPending=true;
+    if(passwordRecoveryPending){
+      state.user=session?.user||state.user;
+      showSignedOut();
+      showPasswordResetMode();
+      return;
+    }
     if(session?.user){
       state.user=session.user;
       showApp();
@@ -987,7 +994,12 @@ async function loadInitialData(){
 
   db.auth.getSession().then(({data,error})=>{
     if(error)throw error;
-    if(data.session?.user && window.location.hash.includes("type=recovery")){showPasswordResetMode();return;}
+    if(passwordRecoveryPending){
+      state.user=data.session?.user||null;
+      showSignedOut();
+      showPasswordResetMode();
+      return;
+    }
     if(data.session?.user){
       state.user=data.session.user;
       showApp();
