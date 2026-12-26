@@ -18,7 +18,7 @@
   partner: null,
   messageChannel: null,
   inboxChannel: null,
-  statusChannel: null,
+  statusChannel: null,\n  statusTimer: null,
   loaded: new Set(),
   statusGroups: new Map(),
   activeStatuses: [],
@@ -590,85 +590,150 @@ async function deleteMessageForEveryone(message) {
   async function sendAttachment(file,type){if(file.size>50*1024*1024)throw new Error("File must be smaller than 50 MB.");const ext=(file.name.split(".").pop()||"bin").toLowerCase();const path=`${state.conversation}/${state.user.id}/${crypto.randomUUID()}.${ext}`;const {error:uploadError}=await db.storage.from("unic-chat-media").upload(path,file,{contentType:attachmentMimeType(file),upsert:false});if(uploadError)throw uploadError;const {data,error}=await db.from("unic_messages").insert({conversation_id:state.conversation,sender_id:state.user.id,message_type:type,body:type==="file"?file.name:null,attachment_path:path}).select().single();if(error){await db.storage.from("unic-chat-media").remove([path]);throw error;}renderMessage(data);notifySend(data.id);}
   async function openOfflineDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open("uni-chat-local",1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("messages"))req.result.createObjectStore("messages",{keyPath:"cacheKey"});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
   async function saveOfflineMessages(messages){if(!state.user||!state.conversation||!messages.length||!("indexedDB" in window))return;const dbx=await openOfflineDB();return new Promise((resolve,reject)=>{const tx=dbx.transaction("messages","readwrite");messages.forEach(m=>tx.objectStore("messages").put({cacheKey:`${state.user.id}:${state.conversation}:${m.id}`,userId:state.user.id,conversationId:state.conversation,message:m}));tx.oncomplete=()=>{dbx.close();resolve();};tx.onerror=()=>{dbx.close();reject(tx.error);};});}
-  async function loadStatuses(){if(!state.user)return;ui.statusList.replaceChildren();const {data:statuses,error}=await db.from("unic_status_updates").select("id,user_id,status_type,text_content,media_path,background_color,created_at,expires_at").gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(100);if(error){ui.statusList.textContent="Unable to load updates: "+error.message;return;}const ids=[...new Set([state.user.id,...(statuses||[]).map(s=>s.user_id)])];const {data:profiles}=await db.from("unic_profiles").select("id,display_name,avatar_path").in("id",ids);const map=new Map((profiles||[]).map(p=>[p.id,p]));const grouped=new Map();(statuses||[]).forEach(s=>{if(!grouped.has(s.user_id))grouped.set(s.user_id,[]);grouped.get(s.user_id).push(s);});state.statusGroups=grouped;const {data:views}=await db.from("unic_status_views").select("status_id").eq("viewer_id",state.user.id).in("status_id",(statuses||[]).map(s=>s.id).filter(Boolean));const viewed=new Set((views||[]).map(v=>v.status_id));function row(uid,mine){const profile=map.get(uid)||{};const items=grouped.get(uid)||[];const el=document.createElement("button");el.type="button";el.className="status-item";const ring=document.createElement("span");ring.className="status-ring"+(items.every(s=>viewed.has(s.id))?" viewed":"");const src=avatarUrl(profile.avatar_path);if(src){const img=document.createElement("img");img.src=src;img.alt="";ring.append(img);}else{const fallback=document.createElement("span");fallback.className="status-fallback";fallback.textContent=(profile.display_name||"U").slice(0,1).toUpperCase();ring.append(fallback);}const copy=document.createElement("span");const strong=document.createElement("strong");strong.textContent=mine?"Your status":profile.display_name||"u n i chat member";const small=document.createElement("small");small.textContent=items.length?new Date(items[0].created_at).toLocaleString():"No updates yet";copy.append(strong,small);el.append(ring,copy);el.addEventListener("click",()=>items.length?openStatusViewer(items,profile.display_name||"Your status"):openActionSheet());return el;}const mine=row(state.user.id,true);ui.statusList.append(mine);[...grouped.keys()].filter(id=>id!==state.user.id).forEach(id=>ui.statusList.append(row(id,false)));if(!statuses?.length){const note=document.createElement("div");note.className="empty-state";note.textContent="No updates yet. Share the first one.";ui.statusList.append(note);}}
-  async function openStatusViewer(items,name){state.activeStatuses=[...items].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));state.activeStatusIndex=0;$("statusViewer").classList.remove("hidden");$("statusViewerName").textContent=name;await renderStatus();}
-
-   function setupStatusViewerSwipe(){
-  const panel=$("statusViewerViews");
-  const handle=$("statusViewerHandle");
-
-  if(panel.dataset.swipeReady)return;
-  panel.dataset.swipeReady="true";
-
-  let startY=0;
-
-  handle.style.touchAction="none";
-
-  handle.addEventListener("touchstart",e=>{
-    startY=e.touches[0].clientY;
-    e.stopPropagation();
-  },{passive:true});
-
-  handle.addEventListener("touchend",e=>{
-    const endY=e.changedTouches[0].clientY;
-    const delta=startY-endY;
-
-    if(Math.abs(delta)>25){
-      panel.classList.toggle("expanded",delta>0);
+  async function loadStatuses(){
+    if(!state.user)return;
+    ui.statusList.replaceChildren();
+    const {data:statuses,error}=await db.from("unic_status_updates").select("id,user_id,status_type,text_content,media_path,background_color,created_at,expires_at").gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(100);
+    if(error){ui.statusList.textContent="Unable to load updates: "+error.message;return;}
+    const rows=statuses||[];
+    const ids=[...new Set(rows.map(s=>s.user_id))];
+    const [{data:profiles},{data:views}]=await Promise.all([
+      ids.length?db.from("unic_profiles").select("id,display_name,username,avatar_path").in("id",ids):Promise.resolve({data:[]}),
+      rows.length?db.from("unic_status_views").select("status_id").eq("viewer_id",state.user.id).in("status_id",rows.map(s=>s.id)):Promise.resolve({data:[]})
+    ]);
+    const profileMap=new Map((profiles||[]).map(p=>[p.id,p]));
+    const grouped=new Map();
+    rows.forEach(s=>{if(!grouped.has(s.user_id))grouped.set(s.user_id,[]);grouped.get(s.user_id).push(s);});
+    state.statusGroups=grouped;
+    const viewed=new Set((views||[]).map(v=>v.status_id));
+    const own=grouped.get(state.user.id)||[];
+    const ownButton=$("myStatusViewBtn");
+    ownButton.textContent=own.length?"View":"Add";
+    $("profilePhotoStatus").textContent=own.length?own.length+" updates · "+new Date(own[0].created_at).toLocaleString():"Tap to share your first update";
+    function makeRow(uid){
+      const items=grouped.get(uid)||[];
+      const profile=profileMap.get(uid)||{};
+      const allViewed=items.every(s=>viewed.has(s.id));
+      const row=document.createElement("button");
+      row.type="button";row.className="status-item";
+      const ring=document.createElement("span");ring.className="status-ring"+(allViewed?" viewed":"");
+      const src=avatarUrl(profile.avatar_path);
+      if(src){const img=document.createElement("img");img.src=src;img.alt="";ring.append(img);}
+      else{const fallback=document.createElement("span");fallback.className="status-fallback";fallback.textContent=(profile.display_name||"U").slice(0,1).toUpperCase();ring.append(fallback);}
+      const copy=document.createElement("span");copy.className="status-item-copy";
+      const name=document.createElement("strong");name.textContent=profile.display_name||profile.username||"u n i chat member";
+      const time=document.createElement("small");time.textContent=items.length?new Date(items[0].created_at).toLocaleString([],{hour:"2-digit",minute:"2-digit",month:"short",day:"numeric"}):"";
+      copy.append(name,time);row.append(ring,copy);
+      const count=document.createElement("small");count.className="status-count";count.textContent=items.length+" update"+(items.length===1?"":"s");row.append(count);
+      row.addEventListener("click",()=>openStatusViewer(items,name.textContent));
+      return row;
     }
-
-    e.stopPropagation();
-  },{passive:true});
-
-  handle.addEventListener("click",e=>{
-    e.stopPropagation();
-    panel.classList.toggle("expanded");
-  });
-}
-   async function loadStatusViewers(item){
-  const panel=$("statusViewerViews");
-  const list=$("statusViewerViewList");
-   setupStatusViewerSwipe();
-panel.classList.remove("expanded");
-  panel.classList.add("hidden");
-  list.replaceChildren();
-
-  if(item.user_id!==state.user.id)return;
-
-  const {data:views,error}=await db.from("unic_status_views")
-    .select("viewer_id,viewed_at")
-    .eq("status_id",item.id)
-    .order("viewed_at",{ascending:false});
-
-  if(error){console.warn(error);return;}
-  if(!views||!views.length)return;
-
-  const ids=[...new Set(views.map(v=>v.viewer_id))];
-  const {data:profiles}=await db.from("unic_profiles")
-    .select("id,display_name,username")
-    .in("id",ids);
-
-  const profileMap=new Map((profiles||[]).map(p=>[p.id,p]));
-
-  views.forEach(view=>{
-    const profile=profileMap.get(view.viewer_id);
-    const row=document.createElement("div");
-    row.className="status-viewer-person";
-
-    const name=document.createElement("span");
-    name.textContent=profile?.display_name||profile?.username||"User";
-
-    const time=document.createElement("small");
-    time.textContent=new Date(view.viewed_at).toLocaleString();
-
-    row.append(name,time);
-    list.append(row);
-  });
-
-  panel.classList.remove("hidden");
-}
-  async function renderStatus(){const item=state.activeStatuses[state.activeStatusIndex];if(!item)return;const content=$("statusViewerContent");content.replaceChildren();$("statusViewerTime").textContent=new Date(item.created_at).toLocaleString();$("statusViewerProgress").replaceChildren();state.activeStatuses.forEach((s,i)=>{const bar=document.createElement("span");bar.style.background=i<=state.activeStatusIndex?"#25d366":"#59625c";$("statusViewerProgress").append(bar);});if(item.status_type==="text"){content.textContent=item.text_content||"";content.style.background=item.background_color||"#087f5b";}else{try{const {data,error}=await db.storage.from("unic-status-media").createSignedUrl(item.media_path,3600);if(error)throw error;if(item.status_type==="image"){const img=document.createElement("img");img.src=data.signedUrl;img.alt="Status photo";content.append(img);}else{const video=document.createElement("video");video.src=data.signedUrl;video.controls=true;video.autoplay=true;video.playsInline=true;content.append(video);}}catch(e){content.textContent="Unable to load this update.";}}if(item.text_content&&item.status_type!=="text"){const cap=document.createElement("p");cap.textContent=item.text_content;content.append(cap);}if(item.user_id!==state.user.id){const {error}=await db.from("unic_status_views").insert({status_id:item.id,viewer_id:state.user.id});if(error&&error.code!=="23505")console.warn(error);}await loadStatusViewers(item);}
-  function closeStatusViewer(){$("statusViewer").classList.add("hidden");$("statusViewerContent").replaceChildren();}
+    ui.statusList.replaceChildren();
+    const recent=[...grouped.keys()].filter(id=>id!==state.user.id&&(grouped.get(id)||[]).some(s=>!viewed.has(s.id)));
+    const seen=[...grouped.keys()].filter(id=>id!==state.user.id&&!recent.includes(id));
+    function section(label,users){
+      if(!users.length)return;
+      const heading=document.createElement("div");heading.className="status-section-heading";heading.textContent=label;ui.statusList.append(heading);
+      users.forEach(id=>ui.statusList.append(makeRow(id)));
+    }
+    section("RECENT UPDATES",recent);
+    section("VIEWED UPDATES",seen);
+    if(!recent.length&&!seen.length){
+      const empty=document.createElement("div");empty.className="status-empty-state";
+      empty.innerHTML='<span class="status-empty-icon">◉</span><strong>No recent updates</strong><small>When your contacts share a status, it will appear here.</small>';
+      ui.statusList.append(empty);
+    }
+  }
+  async function openStatusViewer(items,name){
+    clearTimeout(state.statusTimer);
+    state.activeStatuses=[...items].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+    state.activeStatusIndex=0;
+    $("statusViewer").classList.remove("hidden");
+    $("statusViewerName").textContent=name;
+    await renderStatus();
+  }
+  function setupStatusViewerSwipe(){
+    const panel=$("statusViewerViews"),handle=$("statusViewerHandle");
+    if(panel.dataset.swipeReady)return;
+    panel.dataset.swipeReady="true";
+    let startY=0;
+    handle.addEventListener("touchstart",e=>{startY=e.touches[0].clientY;e.stopPropagation();},{passive:true});
+    handle.addEventListener("touchend",e=>{const delta=startY-e.changedTouches[0].clientY;if(Math.abs(delta)>25)panel.classList.toggle("expanded",delta>0);e.stopPropagation();},{passive:true});
+    handle.addEventListener("click",e=>{e.stopPropagation();panel.classList.toggle("expanded");});
+  }
+  async function loadStatusViewers(item){
+    const panel=$("statusViewerViews"),list=$("statusViewerViewList");
+    setupStatusViewerSwipe();panel.classList.remove("expanded");panel.classList.add("hidden");list.replaceChildren();
+    if(item.user_id!==state.user.id)return;
+    const {data:views,error}=await db.from("unic_status_views").select("viewer_id,viewed_at").eq("status_id",item.id).order("viewed_at",{ascending:false});
+    if(error){console.warn(error);return;}
+    const heading=panel.querySelector("strong");heading.textContent="Viewed by · "+(views||[]).length;
+    if(!views?.length){const empty=document.createElement("small");empty.className="status-viewers-empty";empty.textContent="No views yet";list.append(empty);panel.classList.remove("hidden");return;}
+    const ids=[...new Set(views.map(v=>v.viewer_id))];
+    const {data:profiles}=await db.from("unic_profiles").select("id,display_name,username,avatar_path").in("id",ids);
+    const map=new Map((profiles||[]).map(p=>[p.id,p]));
+    views.forEach(view=>{
+      const p=map.get(view.viewer_id)||{},row=document.createElement("div");row.className="status-viewer-person";
+      const identity=document.createElement("span");identity.className="status-viewer-identity";
+      const src=avatarUrl(p.avatar_path);
+      if(src){const img=document.createElement("img");img.src=src;img.alt="";identity.append(img);}
+      else{const fallback=document.createElement("span");fallback.className="status-viewer-avatar-fallback";fallback.textContent=(p.display_name||"U").slice(0,1).toUpperCase();identity.append(fallback);}
+      const name=document.createElement("span");name.textContent=p.display_name||p.username||"User";identity.append(name);
+      const time=document.createElement("small");time.textContent=new Date(view.viewed_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+      row.append(identity,time);list.append(row);
+    });
+    panel.classList.remove("hidden");
+  }
+  async function renderStatus(){
+    clearTimeout(state.statusTimer);
+    const item=state.activeStatuses[state.activeStatusIndex];if(!item)return;
+    const content=$("statusViewerContent");content.replaceChildren();content.style.background=item.status_type==="text"?(item.background_color||"#087f5b"):"#111";
+    $("statusViewerTime").textContent=new Date(item.created_at).toLocaleString();
+    const progress=$("statusViewerProgress");progress.replaceChildren();
+    state.activeStatuses.forEach((s,i)=>{
+      const track=document.createElement("span");track.className="status-progress-track";
+      const fill=document.createElement("i");fill.className="status-progress-fill";
+      if(i<state.activeStatusIndex)fill.style.width="100%";
+      track.append(fill);progress.append(track);
+    });
+    if(item.status_type==="text"){
+      const text=document.createElement("div");text.className="status-text-content";text.textContent=item.text_content||"";content.append(text);
+    }else{
+      try{
+        const {data,error}=await db.storage.from("unic-status-media").createSignedUrl(item.media_path,3600);if(error)throw error;
+        if(item.status_type==="image"){
+          const img=document.createElement("img");img.src=data.signedUrl;img.alt="Status photo";content.append(img);
+        }else{
+          const video=document.createElement("video");video.src=data.signedUrl;video.autoplay=true;video.playsInline=true;video.muted=false;video.controls=false;content.append(video);
+          video.addEventListener("ended",()=>advanceStatus(1),{once:true});
+        }
+      }catch(e){content.textContent="Unable to load this update.";}
+    }
+    if(item.text_content&&item.status_type!=="text"){const cap=document.createElement("p");cap.className="status-media-caption";cap.textContent=item.text_content;content.append(cap);}
+    if(item.user_id!==state.user.id){
+      const {error}=await db.from("unic_status_views").upsert({status_id:item.id,viewer_id:state.user.id},{onConflict:"status_id,viewer_id",ignoreDuplicates:true});
+      if(error&&error.code!=="23505")console.warn(error);
+    }
+    await loadStatusViewers(item);
+    const duration=item.status_type==="video"?0:5000;
+    if(duration){
+      const fill=progress.children[state.activeStatusIndex]?.querySelector("i");
+      requestAnimationFrame(()=>{if(fill){fill.style.transition="width "+duration+"ms linear";fill.style.width="100%";}});
+      state.statusTimer=setTimeout(()=>advanceStatus(1),duration);
+    }
+  }
+  async function advanceStatus(direction){
+    clearTimeout(state.statusTimer);
+    const next=state.activeStatusIndex+direction;
+    if(next<0){closeStatusViewer();return;}
+    if(next>=state.activeStatuses.length){closeStatusViewer();return;}
+    state.activeStatusIndex=next;await renderStatus();
+  }
+  function closeStatusViewer(){
+    clearTimeout(state.statusTimer);state.statusTimer=null;
+    $("statusViewer").classList.add("hidden");$("statusViewerContent").replaceChildren();
+    const video=$("statusViewerContent").querySelector("video");if(video)video.pause();
+  }
   function openActionSheet(){$("actionSheet").classList.remove("hidden");}
   function closeActionSheet(){$("actionSheet").classList.add("hidden");}
   function openStatusComposer(){$("statusComposer").classList.remove("hidden");$("statusChoiceView").classList.remove("hidden");$("textStatusEditor").classList.add("hidden");$("mediaStatusEditor").classList.add("hidden");}
@@ -864,7 +929,7 @@ await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncom
     $("myStatusAction").addEventListener("click",openActionSheet);$("myStatusViewBtn").addEventListener("click",()=>{const mine=state.statusGroups.get(state.user.id)||[];if(mine.length)openStatusViewer(mine,"Your status");else openActionSheet();});$("cancelActionSheet").addEventListener("click",closeActionSheet);$("actionSheet").addEventListener("click",e=>{if(e.target===$("actionSheet"))closeActionSheet();});$("addStatusAction").addEventListener("click",()=>{closeActionSheet();openStatusComposer();});$("changeProfilePhotoBtn").addEventListener("click",()=>{closeActionSheet();$("profilePhotoInput").click();});
     $("profilePhotoInput").addEventListener("change",e=>{uploadProfilePhoto(e.target.files?.[0]);e.target.value="";});$("closeStatusComposer").addEventListener("click",closeStatusComposer);$("createTextStatusBtn").addEventListener("click",()=>{$("statusChoiceView").classList.add("hidden");$("textStatusEditor").classList.remove("hidden");});$("mediaStatusOption").addEventListener("click",()=>$("statusMediaInput").click());
         $("statusMediaInput").addEventListener("change",e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith("image/")&&!file.type.startsWith("video/")){toast("Choose a photo or video.");return;}if(file.size>50*1024*1024){toast("Media must be smaller than 50 MB.");return;}state.selectedFile=file;if(state.previewUrl)URL.revokeObjectURL(state.previewUrl);state.previewUrl=URL.createObjectURL(file);const box=$("statusMediaPreview");box.replaceChildren();const el=document.createElement(file.type.startsWith("video/")?"video":"img");el.src=state.previewUrl;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;}else el.alt="Status preview";box.append(el);$("statusChoiceView").classList.add("hidden");$("mediaStatusEditor").classList.remove("hidden");});$("postTextStatus").addEventListener("click",postTextStatus);$("postMediaStatus").addEventListener("click",postMediaStatus);document.querySelectorAll("[data-color]").forEach(btn=>btn.addEventListener("click",()=>{state.statusColor=btn.dataset.color;$("textStatusEditor").style.background=state.statusColor;$("textStatusEditor").style.color="#fff";}));
-    $("closeStatusViewer").addEventListener("click",closeStatusViewer);$("statusViewerContent").addEventListener("click",async e=>{if(e.target.closest("video"))return;const next=e.clientX>innerWidth/2?1:-1;const i=state.activeStatusIndex+next;if(i>=0&&i<state.activeStatuses.length){state.activeStatusIndex=i;await renderStatus();}else if(next>0)closeStatusViewer();});
+    $("closeStatusViewer").addEventListener("click",closeStatusViewer);$("statusViewerContent").addEventListener("click",e=>{if(e.target.closest("video"))return;const rect=$("statusViewerContent").getBoundingClientRect();advanceStatus(e.clientX>rect.left+rect.width/2?1:-1);});\n    let statusTouchX=0,statusTouchY=0;$("statusViewerContent").addEventListener("touchstart",e=>{statusTouchX=e.touches[0].clientX;statusTouchY=e.touches[0].clientY;},{passive:true});$("statusViewerContent").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-statusTouchX,dy=e.changedTouches[0].clientY-statusTouchY;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy))advanceStatus(dx<0?1:-1);},{passive:true});
     $("saveProfileBtn").addEventListener("click",saveProfile);document.querySelectorAll(".close-modal").forEach(b=>b.addEventListener("click",()=>b.closest(".modal-backdrop").classList.add("hidden")));$("profileModal").addEventListener("click",e=>{if(e.target===$("profileModal"))$("profileModal").classList.add("hidden");});
      ui.voice.addEventListener("click", startVoiceRecording);
     ui.attach.addEventListener("click",()=>ui.media.click());ui.media.addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;try{const type=file.type.startsWith("video/")?"video":file.type.startsWith("image/")?"image":"file";await sendAttachment(file,type);}catch(err){toast(errorText(err));}finally{ui.media.value="";}});
