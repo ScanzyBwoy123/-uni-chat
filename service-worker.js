@@ -1,5 +1,5 @@
-const CACHE="uni-chat-shell-v5";
-const CORE=["./","./index.html","./styles.css?v=20261226-status-sheet-hidden5","./app.js?v=20261226-offline-restore5","./manifest.webmanifest","https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"];
+const CACHE="uni-chat-shell-v6";
+const CORE=["./","./index.html","./styles.css?v=20261226-whatsapp-status6","./app.js?v=20261226-whatsapp-status6","./manifest.webmanifest","https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"];
 self.addEventListener("install",event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await Promise.allSettled(CORE.map(url=>cache.add(url)));await self.skipWaiting();})()));
 self.addEventListener("activate",event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith("uni-chat-shell-")&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
 self.addEventListener("fetch",event=>{const request=event.request;if(request.method!=="GET")return;const url=new URL(request.url);if(url.origin!==self.location.origin&&url.hostname!=="cdn.jsdelivr.net")return;event.respondWith((async()=>{const cache=await caches.open(CACHE);try{const response=await fetch(request);if(response.ok)await cache.put(request,response.clone());return response;}catch(error){const cached=await cache.match(request);if(cached)return cached;if(request.mode==="navigate")return(await cache.match("./index.html"))||Response.error();throw error;}})());});
