@@ -464,3 +464,9 @@
  .status-viewer-content{padding:8px 12px 112px!important}
  .status-viewer-footer{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 }
+
+/* Minimal WhatsApp-style status viewer header and engagement sheet */
+.status-viewer-header{gap:12px!important;padding-left:22px!important}
+.status-viewer-header .status-viewer-avatar{margin-left:2px}
+.status-viewer-like-heading{font-size:12px!important;font-weight:700!important;color:#7b8981!important;margin:8px 0 4px!important}
+.status-viewer-views #statusViewerViewList:empty{display:none}
