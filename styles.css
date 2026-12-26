@@ -410,3 +410,15 @@
  .status-viewer header{padding-top:env(safe-area-inset-top);height:calc(62px + env(safe-area-inset-top))}
  .status-viewer-content{padding:0 8px}
 }
+
+/* Status likes */
+.status-like-btn{
+  position:absolute;z-index:75;right:18px;bottom:92px;
+  border:1px solid #ffffff66;border-radius:28px;
+  padding:12px 20px;background:#14251de8;color:#fff;
+  font-size:15px;font-weight:700;box-shadow:0 4px 18px #0003;
+}
+.status-like-btn.is-liked{background:#fff;color:#e54865;border-color:#fff}
+.status-like-btn:disabled{opacity:.65}
+.status-viewer-like-heading{display:block;margin-top:18px;padding-top:14px;border-top:1px solid #e5ece7}
+.status-viewer-views #statusViewerLikeList{padding-bottom:8px}
