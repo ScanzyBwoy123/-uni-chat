@@ -607,8 +607,67 @@ async function startPresence(){
 await loadPeople();
 await startPresence();
 await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncomingCalls().catch(e=>console.warn("Incoming call setup:",e));loadCallHistory().catch(e=>console.warn("Call history:",e));setComposerEnabled(false);}catch(e){state.initializedUserId=null;console.error(e);toast("Some account data could not be loaded: "+errorText(e));}}
+  function openGroupModal(){
+    $("groupNameInput").value="";
+    $("groupMemberSearch").value="";
+    $("groupMemberList").replaceChildren();
+    renderGroupMemberChoices();
+    $("groupModal").classList.remove("hidden");
+  }
+  function renderGroupMemberChoices(){
+    const query=$("groupMemberSearch").value.trim().toLowerCase();
+    const list=$("groupMemberList");
+    list.replaceChildren();
+    const people=state.people.filter(p=>`${p.display_name||""} ${p.username||""}`.toLowerCase().includes(query));
+    for(const person of people){
+      const label=document.createElement("label");
+      label.className="group-member-option";
+      const checkbox=document.createElement("input");
+      checkbox.type="checkbox";
+      checkbox.value=person.id;
+      checkbox.checked=selectedGroupMembers.has(person.id);
+      checkbox.addEventListener("change",()=>{
+        if(checkbox.checked)selectedGroupMembers.add(person.id);
+        else selectedGroupMembers.delete(person.id);
+        $("groupSelectedCount").textContent=selectedGroupMembers.size+" selected";
+      });
+      const name=document.createElement("strong");
+      name.textContent=person.display_name||person.username||"Member";
+      const handle=document.createElement("small");
+      handle.textContent=person.username?"@"+person.username:"";
+      label.append(checkbox,name,handle);
+      list.append(label);
+    }
+    if(!people.length){const empty=document.createElement("p");empty.className="muted small";empty.textContent="No matching people.";list.append(empty);}
+    $("groupSelectedCount").textContent=selectedGroupMembers.size+" selected";
+  }
+  const selectedGroupMembers=new Set();
+  async function createGroup(){
+    const title=$("groupNameInput").value.trim();
+    if(!title||title.length>60){toast("Enter a group name (up to 60 characters).");return;}
+    if(!selectedGroupMembers.size){toast("Select at least one person.");return;}
+    const button=$("createGroupSubmit");
+    button.disabled=true;button.textContent="Creating…";
+    try{
+      const {data,error}=await db.rpc("create_unic_group",{p_title:title,p_member_ids:[...selectedGroupMembers]});
+      if(error)throw error;
+      if(!data)throw new Error("The group was not created.");
+      $("groupModal").classList.add("hidden");
+      selectedGroupMembers.clear();
+      await loadConversations();
+      const group=state.conversations.find(c=>c.conversationId===data);
+      if(group)await openConversation(data,group.profile);
+      toast("Group created.");
+    }catch(error){toast("Could not create group: "+errorText(error));}
+    finally{button.disabled=false;button.textContent="Create group";}
+  }
   function bindEvents(){
      $("cancelReplyBtn").addEventListener("click", cancelReply);
+    $("createGroupBtn").addEventListener("click",openGroupModal);
+    $("closeGroupModal").addEventListener("click",()=>$("groupModal").classList.add("hidden"));
+    $("groupModal").addEventListener("click",e=>{if(e.target===$("groupModal"))$("groupModal").classList.add("hidden");});
+    $("groupMemberSearch").addEventListener("input",renderGroupMemberChoices);
+    $("createGroupSubmit").addEventListener("click",createGroup);
     $("showLoginBtn").addEventListener("click",showLoginMode);$("showSignupBtn").addEventListener("click",showSignupMode);
     document.querySelectorAll(".password-toggle").forEach(btn=>btn.addEventListener("click",()=>{const input=$(btn.dataset.target);input.type=input.type==="password"?"text":"password";btn.textContent=input.type==="password"?"Show":"Hide";}));
     ui.signup.addEventListener("submit",async e=>{e.preventDefault();const displayName=$("displayName").value.trim(),username=$("username").value.trim().toLowerCase(),email=$("signupEmail").value.trim(),password=$("signupPassword").value;if(!displayName||displayName.length>40||! /^[a-zA-Z0-9_]{3,20}$/.test(username)||password.length<8){showAuthError("Check your name, username (3–20 letters/numbers/underscores) and password (8+ characters).");return;}const btn=$("signupBtn");btn.disabled=true;btn.textContent="Creating account…";try{const {data,error}=await db.auth.signUp({email,password,options:{emailRedirectTo:location.href.split("#")[0],data:{display_name:displayName,username}}});if(error)throw error;if(data.session)await initialize(data.user);else showAuthMessage("Account created. Check your email to confirm, then sign in.");}catch(err){showAuthError("Registration failed: "+errorText(err));}finally{btn.disabled=false;btn.textContent="Create account";}});
