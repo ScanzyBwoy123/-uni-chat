@@ -8,9 +8,9 @@
   <title>u n i chat</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=20261226-status-sheet-hidden5">
+  <link rel="stylesheet" href="./styles.css?v=20261226-whatsapp-status6">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="./app.js?v=20261226-offline-restore5"></script>
+  <script defer src="./app.js?v=20261226-whatsapp-status6"></script>
 </head>
 <body>
   <div id="toastRegion" class="toast-region" aria-live="polite"></div>
@@ -184,7 +184,7 @@
     </div>
   </div>
   <div id="statusViewer" class="status-viewer hidden" role="dialog" aria-modal="true">
-    <header class="status-viewer-header"><img id="statusViewerAvatar" class="status-viewer-avatar hidden" alt=""><span id="statusViewerAvatarFallback" class="status-viewer-avatar-fallback hidden">U</span><div class="status-viewer-heading"><strong id="statusViewerName">Status</strong><span id="statusViewerTime"></span></div></header>
+    <header class="status-viewer-header"><button id="statusViewerBack" class="status-back-btn" type="button" aria-label="Back">‹</button><div class="status-viewer-avatar-wrap"><img id="statusViewerAvatar" class="status-viewer-avatar hidden" alt=""><span id="statusViewerAvatarFallback" class="status-viewer-avatar-fallback hidden">U</span><span class="status-avatar-add">+</span></div><div class="status-viewer-heading"><strong id="statusViewerName">Status</strong><span id="statusViewerTime"></span></div><button id="statusViewerMore" class="status-more-btn" type="button" aria-label="More options">•••</button></header>
     <div id="statusViewerProgress" class="status-viewer-progress"></div><div id="statusViewerContent" class="status-viewer-content"></div>
     <div class="status-viewer-footer">
       <button id="statusViewCountBtn" class="status-view-count hidden" type="button"><span>◉</span><strong id="statusViewCount">0</strong><small>Views</small></button>
