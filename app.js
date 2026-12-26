@@ -1060,7 +1060,7 @@ await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncom
           $("recordVoiceAgain").classList.remove("hidden");$("postVoiceStatus").classList.remove("hidden");
           $("voiceStatusDuration").textContent=formatAudioTime((Date.now()-voiceStartedAt)/1000);
         };
-        voiceRecorder.start();$("startVoiceStatus").classList.add("hidden");$("stopVoiceStatus").classList.remove("hidden");$("voiceStatusDuration").textContent="Recording…";
+        voiceRecorder.start();$("startVoiceStatus").classList.add("hidden");$("stopVoiceStatus").classList.remove("hidden");$("voiceStatusDuration").textContent="Recording…";setTimeout(()=>{if(voiceRecorder?.state==="recording")voiceRecorder.stop();},60000);
       }catch(e){toast("Microphone access is required to record a voice status.");}
     });
     $("stopVoiceStatus").addEventListener("click",()=>{if(voiceRecorder?.state==="recording")voiceRecorder.stop();});
