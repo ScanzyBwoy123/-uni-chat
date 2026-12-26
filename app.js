@@ -183,6 +183,13 @@ wrap.className = "message " + (
   message.sender_id === state.user.id ? "sent" : "received"
 );
 
+if (message.forwarded_from_id) {
+  const forwarded=document.createElement("small");
+  forwarded.className="forwarded-label";
+  forwarded.textContent="↗ Forwarded";
+  wrap.append(forwarded);
+}
+
 if (message.reply_to_message_id) {
   const { data: original } = await db
     .from("unic_messages")
@@ -223,6 +230,16 @@ if (message.reply_to_message_id) {
       audio.textContent = "Voice message unavailable";
     }
     wrap.append(audio);
+  } else if (message.message_type === "file" && message.attachment_path) {
+    const link=document.createElement("a");
+    link.className="message-file-link";
+    link.textContent="↧ "+(message.body||"Download file");
+    link.target="_blank";
+    link.rel="noopener noreferrer";
+    link.download=message.body||"attachment";
+    try{link.href=await mediaSignedUrl(message.attachment_path);}
+    catch{link.textContent="File unavailable";}
+    wrap.append(link);
   } else if (
     (message.message_type === "image" ||
      message.message_type === "video") &&
@@ -350,6 +367,7 @@ if (message.reply_to_message_id) {
   };
 
   addOption("↩ Reply", () => startReply(message));
+  addOption("↗ Forward", () => openForwardModal(message));
   addOption("❤️ React", () => toggleMessageReaction(message,"❤️"));
   addOption("😂 React", () => toggleMessageReaction(message,"😂"));
   addOption("👍 React", () => toggleMessageReaction(message,"👍"));
@@ -500,7 +518,7 @@ async function deleteMessageForEveryone(message) {
   notifySend(data.id);
 }
   async function notifySend(){console.info("Push delivery is not configured for this Supabase project yet.");}
-  async function sendAttachment(file,type){if(file.size>50*1024*1024)throw new Error("File must be smaller than 50 MB.");const ext=(file.name.split(".").pop()||"bin").toLowerCase();const path=`${state.conversation}/${state.user.id}/${crypto.randomUUID()}.${ext}`;const {error:uploadError}=await db.storage.from("unic-chat-media").upload(path,file,{contentType:file.type,upsert:false});if(uploadError)throw uploadError;const {data,error}=await db.from("unic_messages").insert({conversation_id:state.conversation,sender_id:state.user.id,message_type:type,body:null,attachment_path:path}).select().single();if(error){await db.storage.from("unic-chat-media").remove([path]);throw error;}renderMessage(data);notifySend(data.id);}
+  async function sendAttachment(file,type){if(file.size>50*1024*1024)throw new Error("File must be smaller than 50 MB.");const ext=(file.name.split(".").pop()||"bin").toLowerCase();const path=`${state.conversation}/${state.user.id}/${crypto.randomUUID()}.${ext}`;const {error:uploadError}=await db.storage.from("unic-chat-media").upload(path,file,{contentType:file.type,upsert:false});if(uploadError)throw uploadError;const {data,error}=await db.from("unic_messages").insert({conversation_id:state.conversation,sender_id:state.user.id,message_type:type,body:type==="file"?file.name:null,attachment_path:path}).select().single();if(error){await db.storage.from("unic-chat-media").remove([path]);throw error;}renderMessage(data);notifySend(data.id);}
   async function openOfflineDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open("uni-chat-local",1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("messages"))req.result.createObjectStore("messages",{keyPath:"cacheKey"});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
   async function saveOfflineMessages(messages){if(!state.user||!state.conversation||!messages.length||!("indexedDB" in window))return;const dbx=await openOfflineDB();return new Promise((resolve,reject)=>{const tx=dbx.transaction("messages","readwrite");messages.forEach(m=>tx.objectStore("messages").put({cacheKey:`${state.user.id}:${state.conversation}:${m.id}`,userId:state.user.id,conversationId:state.conversation,message:m}));tx.oncomplete=()=>{dbx.close();resolve();};tx.onerror=()=>{dbx.close();reject(tx.error);};});}
   async function loadStatuses(){if(!state.user)return;ui.statusList.replaceChildren();const {data:statuses,error}=await db.from("unic_status_updates").select("id,user_id,status_type,text_content,media_path,background_color,created_at,expires_at").gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(100);if(error){ui.statusList.textContent="Unable to load updates: "+error.message;return;}const ids=[...new Set([state.user.id,...(statuses||[]).map(s=>s.user_id)])];const {data:profiles}=await db.from("unic_profiles").select("id,display_name,avatar_path").in("id",ids);const map=new Map((profiles||[]).map(p=>[p.id,p]));const grouped=new Map();(statuses||[]).forEach(s=>{if(!grouped.has(s.user_id))grouped.set(s.user_id,[]);grouped.get(s.user_id).push(s);});state.statusGroups=grouped;const {data:views}=await db.from("unic_status_views").select("status_id").eq("viewer_id",state.user.id).in("status_id",(statuses||[]).map(s=>s.id).filter(Boolean));const viewed=new Set((views||[]).map(v=>v.status_id));function row(uid,mine){const profile=map.get(uid)||{};const items=grouped.get(uid)||[];const el=document.createElement("button");el.type="button";el.className="status-item";const ring=document.createElement("span");ring.className="status-ring"+(items.every(s=>viewed.has(s.id))?" viewed":"");const src=avatarUrl(profile.avatar_path);if(src){const img=document.createElement("img");img.src=src;img.alt="";ring.append(img);}else{const fallback=document.createElement("span");fallback.className="status-fallback";fallback.textContent=(profile.display_name||"U").slice(0,1).toUpperCase();ring.append(fallback);}const copy=document.createElement("span");const strong=document.createElement("strong");strong.textContent=mine?"Your status":profile.display_name||"u n i chat member";const small=document.createElement("small");small.textContent=items.length?new Date(items[0].created_at).toLocaleString():"No updates yet";copy.append(strong,small);el.append(ring,copy);el.addEventListener("click",()=>items.length?openStatusViewer(items,profile.display_name||"Your status"):openActionSheet());return el;}const mine=row(state.user.id,true);ui.statusList.append(mine);[...grouped.keys()].filter(id=>id!==state.user.id).forEach(id=>ui.statusList.append(row(id,false)));if(!statuses?.length){const note=document.createElement("div");note.className="empty-state";note.textContent="No updates yet. Share the first one.";ui.statusList.append(note);}}
@@ -634,6 +652,67 @@ async function startPresence(){
 await loadPeople();
 await startPresence();
 await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncomingCalls().catch(e=>console.warn("Incoming call setup:",e));loadCallHistory().catch(e=>console.warn("Call history:",e));setComposerEnabled(false);}catch(e){state.initializedUserId=null;console.error(e);toast("Some account data could not be loaded: "+errorText(e));}}
+  function openForwardModal(message){
+    messageToForward=message;
+    const list=$("forwardConversationList");
+    list.replaceChildren();
+    if(!state.conversations.length){const empty=document.createElement("p");empty.className="muted small";empty.textContent="Start a conversation before forwarding.";list.append(empty);}
+    for(const conversation of state.conversations){
+      const button=document.createElement("button");
+      button.type="button";
+      button.className="forward-target";
+      const avatar=document.createElement("span");
+      avatar.className="forward-target-avatar";
+      avatar.textContent=(conversation.profile.display_name||"U").slice(0,1).toUpperCase();
+      const name=document.createElement("strong");
+      name.textContent=conversation.profile.display_name||"Conversation";
+      const kind=document.createElement("small");
+      kind.textContent=conversation.conversationType==="group"?"Group chat":"Private chat";
+      button.append(avatar,name,kind);
+      button.addEventListener("click",()=>forwardMessageToConversation(conversation));
+      list.append(button);
+    }
+    $("forwardModal").classList.remove("hidden");
+  }
+  async function forwardMessageToConversation(target){
+    if(!messageToForward||!target)return;
+    const original=messageToForward;
+    const list=$("forwardConversationList");
+    list.querySelectorAll("button").forEach(b=>b.disabled=true);
+    let copiedPath=null;
+    try{
+      let attachmentPath=null;
+      if(original.attachment_path){
+        const sourceUrl=await mediaSignedUrl(original.attachment_path);
+        const response=await fetch(sourceUrl);
+        if(!response.ok)throw new Error("Could not download the original attachment.");
+        const blob=await response.blob();
+        const extension=(original.attachment_path.split(".").pop()||"bin").toLowerCase();
+        copiedPath=target.conversationId+"/"+state.user.id+"/"+crypto.randomUUID()+"."+extension;
+        const {error:uploadError}=await db.storage.from("unic-chat-media").upload(copiedPath,blob,{contentType:blob.type||"application/octet-stream",upsert:false});
+        if(uploadError)throw uploadError;
+        attachmentPath=copiedPath;
+      }
+      const {data,error}=await db.from("unic_messages").insert({
+        conversation_id:target.conversationId,
+        sender_id:state.user.id,
+        body:original.body,
+        message_type:original.message_type,
+        attachment_path:attachmentPath,
+        forwarded_from_id:original.id
+      }).select().single();
+      if(error)throw error;
+      $("forwardModal").classList.add("hidden");
+      messageToForward=null;
+      await loadConversations();
+      if(state.conversation===target.conversationId)await renderMessage(data);
+      toast("Message forwarded.");
+    }catch(error){
+      if(copiedPath)await db.storage.from("unic-chat-media").remove([copiedPath]);
+      toast("Could not forward message: "+errorText(error));
+      list.querySelectorAll("button").forEach(b=>b.disabled=false);
+    }
+  }
   function openGroupModal(){
     selectedGroupMembers.clear();
     $("groupNameInput").value="";
@@ -692,6 +771,8 @@ await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncom
   function bindEvents(){
      $("cancelReplyBtn").addEventListener("click", cancelReply);
     $("createGroupBtn").addEventListener("click",openGroupModal);
+    $("closeForwardModal").addEventListener("click",()=>$("forwardModal").classList.add("hidden"));
+    $("forwardModal").addEventListener("click",e=>{if(e.target===$("forwardModal"))$("forwardModal").classList.add("hidden");});
     $("closeGroupModal").addEventListener("click",()=>$("groupModal").classList.add("hidden"));
     $("groupModal").addEventListener("click",e=>{if(e.target===$("groupModal"))$("groupModal").classList.add("hidden");});
     $("groupMemberSearch").addEventListener("input",renderGroupMemberChoices);
@@ -716,7 +797,7 @@ await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncom
     $("closeStatusViewer").addEventListener("click",closeStatusViewer);$("statusViewerContent").addEventListener("click",async e=>{if(e.target.closest("video"))return;const next=e.clientX>innerWidth/2?1:-1;const i=state.activeStatusIndex+next;if(i>=0&&i<state.activeStatuses.length){state.activeStatusIndex=i;await renderStatus();}else if(next>0)closeStatusViewer();});
     $("saveProfileBtn").addEventListener("click",saveProfile);document.querySelectorAll(".close-modal").forEach(b=>b.addEventListener("click",()=>b.closest(".modal-backdrop").classList.add("hidden")));$("profileModal").addEventListener("click",e=>{if(e.target===$("profileModal"))$("profileModal").classList.add("hidden");});
      ui.voice.addEventListener("click", startVoiceRecording);
-    ui.attach.addEventListener("click",()=>ui.media.click());ui.media.addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;try{const type=file.type.startsWith("video/")?"video":file.type.startsWith("image/")?"image":null;if(!type)throw new Error("Choose an image or video.");await sendAttachment(file,type);}catch(err){toast(errorText(err));}finally{ui.media.value="";}});
+    ui.attach.addEventListener("click",()=>ui.media.click());ui.media.addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;try{const type=file.type.startsWith("video/")?"video":file.type.startsWith("image/")?"image":"file";await sendAttachment(file,type);}catch(err){toast(errorText(err));}finally{ui.media.value="";}});
   }
  // WebRTC voice/video calling uses the repository's call_sessions and call_signals tables.
 const callEl=id=>$(id);
