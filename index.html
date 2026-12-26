@@ -32,6 +32,14 @@
         <button id="loginBtn" class="primary-btn" type="submit">Sign in</button>
         <button id="recoverBtn" class="text-btn" type="button">Forgot password?</button>
       </form>
+      <form id="resetPasswordForm" class="auth-form hidden">
+        <label for="newPassword">New password</label>
+        <div class="password-wrap"><input id="newPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="At least 8 characters"><button class="password-toggle" data-target="newPassword" type="button">Show</button></div>
+        <label for="confirmNewPassword">Confirm new password</label>
+        <div class="password-wrap"><input id="confirmNewPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="Enter it again"></div>
+        <button id="saveNewPasswordBtn" class="primary-btn" type="submit">Update password</button>
+        <button id="backToLoginBtn" class="text-btn" type="button">Back to sign in</button>
+      </form>
       <form id="signupForm" class="auth-form hidden">
         <label for="displayName">Your name</label><input id="displayName" maxlength="40" autocomplete="name" required placeholder="How should people know you?">
         <label for="username">Username</label><input id="username" minlength="3" maxlength="20" autocomplete="username" required placeholder="letters, numbers, underscores">
