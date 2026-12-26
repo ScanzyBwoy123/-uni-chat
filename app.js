@@ -459,6 +459,20 @@ async function deleteMessageForEveryone(message) {
     }, () => {
       if(state.conversation===id)refreshMessages().catch(()=>{});
     })
+    .on("postgres_changes", {
+      event: "INSERT",
+      schema: "public",
+      table: "unic_message_reactions"
+    }, payload => {
+      if(state.conversation===id && payload.new.user_id!==state.user.id)refreshMessages().catch(()=>{});
+    })
+    .on("postgres_changes", {
+      event: "DELETE",
+      schema: "public",
+      table: "unic_message_reactions"
+    }, payload => {
+      if(state.conversation===id && payload.old.user_id!==state.user.id)refreshMessages().catch(()=>{});
+    })
     .subscribe(status => {
       $("connectionStatus").textContent =
         status === "SUBSCRIBED" ? "Connected" :
