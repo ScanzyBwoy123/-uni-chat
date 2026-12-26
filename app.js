@@ -649,10 +649,10 @@ function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fe
     await renderStatus();
   }
   function setupStatusViewerSwipe(){
-    const panel=$("statusViewerViews"),handle=$("statusViewerHandle");
+    const panel=$("statusViewerViews"),handle=$("statusViewerHandle"),viewer=$("statusViewer");
     if(panel.dataset.swipeReady)return;
     panel.dataset.swipeReady="true";
-    let startY=0,startX=0,startTarget=null;
+    let startY=0,startX=0,startTarget=null,viewerStartY=0,viewerStartX=0;
     panel.addEventListener("touchstart",e=>{
       if(!e.touches.length)return;
       startY=e.touches[0].clientY;startX=e.touches[0].clientX;startTarget=e.target;
@@ -664,6 +664,8 @@ function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fe
       if(dy>0){panel.classList.add("expanded");}
       else if(startTarget===handle||handle.contains(startTarget)||startTarget===panel.querySelector("strong")){panel.classList.remove("expanded");}
     },{passive:true});
+    viewer.addEventListener("touchstart",e=>{if(!e.touches.length)return;viewerStartY=e.touches[0].clientY;viewerStartX=e.touches[0].clientX;},{passive:true});
+    viewer.addEventListener("touchend",e=>{if(!e.changedTouches.length)return;const dy=viewerStartY-e.changedTouches[0].clientY,dx=viewerStartX-e.changedTouches[0].clientX;if(dy>45&&Math.abs(dy)>Math.abs(dx)*1.2)panel.classList.add("expanded");},{passive:true});
     handle.addEventListener("click",e=>{e.stopPropagation();panel.classList.toggle("expanded");});
     handle.setAttribute("role","button");
     handle.setAttribute("tabindex","0");
@@ -675,7 +677,7 @@ function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fe
     const likeButton=$("statusLikeBtn");
     setupStatusViewerSwipe();
     panel.classList.remove("expanded");
-    panel.classList.add("hidden");
+    panel.classList.remove("hidden");
     list.replaceChildren();
     likeList.replaceChildren();
     likeButton.classList.toggle("hidden",item.user_id===state.user.id);
@@ -716,7 +718,6 @@ function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fe
     else viewRows.forEach(view=>addPerson(list,view.viewer_id,view.viewed_at));
     if(!likeRows.length){const empty=document.createElement("small");empty.className="status-viewers-empty";empty.textContent="No likes yet";likeList.append(empty);}
     else likeRows.forEach(like=>addPerson(likeList,like.liker_id,like.created_at));
-    panel.classList.remove("hidden");
   }
   async function toggleStatusLike(){
     const item=state.activeStatuses[state.activeStatusIndex],button=$("statusLikeBtn");
