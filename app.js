@@ -518,7 +518,23 @@ async function deleteMessageForEveryone(message) {
   notifySend(data.id);
 }
   async function notifySend(){console.info("Push delivery is not configured for this Supabase project yet.");}
-  async function sendAttachment(file,type){if(file.size>50*1024*1024)throw new Error("File must be smaller than 50 MB.");const ext=(file.name.split(".").pop()||"bin").toLowerCase();const path=`${state.conversation}/${state.user.id}/${crypto.randomUUID()}.${ext}`;const {error:uploadError}=await db.storage.from("unic-chat-media").upload(path,file,{contentType:file.type,upsert:false});if(uploadError)throw uploadError;const {data,error}=await db.from("unic_messages").insert({conversation_id:state.conversation,sender_id:state.user.id,message_type:type,body:type==="file"?file.name:null,attachment_path:path}).select().single();if(error){await db.storage.from("unic-chat-media").remove([path]);throw error;}renderMessage(data);notifySend(data.id);}
+  function attachmentMimeType(file){
+    if(file?.type)return file.type;
+    const ext=(file?.name||"").split(".").pop()?.toLowerCase();
+    return ({
+      pdf:"application/pdf",doc:"application/msword",
+      docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      xls:"application/vnd.ms-excel",
+      xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      ppt:"application/vnd.ms-powerpoint",
+      pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      txt:"text/plain",csv:"text/csv",jpg:"image/jpeg",jpeg:"image/jpeg",
+      png:"image/png",webp:"image/webp",gif:"image/gif",
+      mp4:"video/mp4",webm:"video/webm",mov:"video/quicktime",
+      m4a:"audio/mp4",ogg:"audio/ogg"
+    })[ext]||"application/octet-stream";
+  }
+  async function sendAttachment(file,type){if(file.size>50*1024*1024)throw new Error("File must be smaller than 50 MB.");const ext=(file.name.split(".").pop()||"bin").toLowerCase();const path=`${state.conversation}/${state.user.id}/${crypto.randomUUID()}.${ext}`;const {error:uploadError}=await db.storage.from("unic-chat-media").upload(path,file,{contentType:attachmentMimeType(file),upsert:false});if(uploadError)throw uploadError;const {data,error}=await db.from("unic_messages").insert({conversation_id:state.conversation,sender_id:state.user.id,message_type:type,body:type==="file"?file.name:null,attachment_path:path}).select().single();if(error){await db.storage.from("unic-chat-media").remove([path]);throw error;}renderMessage(data);notifySend(data.id);}
   async function openOfflineDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open("uni-chat-local",1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("messages"))req.result.createObjectStore("messages",{keyPath:"cacheKey"});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
   async function saveOfflineMessages(messages){if(!state.user||!state.conversation||!messages.length||!("indexedDB" in window))return;const dbx=await openOfflineDB();return new Promise((resolve,reject)=>{const tx=dbx.transaction("messages","readwrite");messages.forEach(m=>tx.objectStore("messages").put({cacheKey:`${state.user.id}:${state.conversation}:${m.id}`,userId:state.user.id,conversationId:state.conversation,message:m}));tx.oncomplete=()=>{dbx.close();resolve();};tx.onerror=()=>{dbx.close();reject(tx.error);};});}
   async function loadStatuses(){if(!state.user)return;ui.statusList.replaceChildren();const {data:statuses,error}=await db.from("unic_status_updates").select("id,user_id,status_type,text_content,media_path,background_color,created_at,expires_at").gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(100);if(error){ui.statusList.textContent="Unable to load updates: "+error.message;return;}const ids=[...new Set([state.user.id,...(statuses||[]).map(s=>s.user_id)])];const {data:profiles}=await db.from("unic_profiles").select("id,display_name,avatar_path").in("id",ids);const map=new Map((profiles||[]).map(p=>[p.id,p]));const grouped=new Map();(statuses||[]).forEach(s=>{if(!grouped.has(s.user_id))grouped.set(s.user_id,[]);grouped.get(s.user_id).push(s);});state.statusGroups=grouped;const {data:views}=await db.from("unic_status_views").select("status_id").eq("viewer_id",state.user.id).in("status_id",(statuses||[]).map(s=>s.id).filter(Boolean));const viewed=new Set((views||[]).map(v=>v.status_id));function row(uid,mine){const profile=map.get(uid)||{};const items=grouped.get(uid)||[];const el=document.createElement("button");el.type="button";el.className="status-item";const ring=document.createElement("span");ring.className="status-ring"+(items.every(s=>viewed.has(s.id))?" viewed":"");const src=avatarUrl(profile.avatar_path);if(src){const img=document.createElement("img");img.src=src;img.alt="";ring.append(img);}else{const fallback=document.createElement("span");fallback.className="status-fallback";fallback.textContent=(profile.display_name||"U").slice(0,1).toUpperCase();ring.append(fallback);}const copy=document.createElement("span");const strong=document.createElement("strong");strong.textContent=mine?"Your status":profile.display_name||"u n i chat member";const small=document.createElement("small");small.textContent=items.length?new Date(items[0].created_at).toLocaleString():"No updates yet";copy.append(strong,small);el.append(ring,copy);el.addEventListener("click",()=>items.length?openStatusViewer(items,profile.display_name||"Your status"):openActionSheet());return el;}const mine=row(state.user.id,true);ui.statusList.append(mine);[...grouped.keys()].filter(id=>id!==state.user.id).forEach(id=>ui.statusList.append(row(id,false)));if(!statuses?.length){const note=document.createElement("div");note.className="empty-state";note.textContent="No updates yet. Share the first one.";ui.statusList.append(note);}}
@@ -689,7 +705,7 @@ await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncom
         const blob=await response.blob();
         const extension=(original.attachment_path.split(".").pop()||"bin").toLowerCase();
         copiedPath=target.conversationId+"/"+state.user.id+"/"+crypto.randomUUID()+"."+extension;
-        const {error:uploadError}=await db.storage.from("unic-chat-media").upload(copiedPath,blob,{contentType:blob.type||"application/octet-stream",upsert:false});
+        const {error:uploadError}=await db.storage.from("unic-chat-media").upload(copiedPath,blob,{contentType:blob.type||attachmentMimeType({name:original.body||original.attachment_path,type:""}),upsert:false});
         if(uploadError)throw uploadError;
         attachmentPath=copiedPath;
       }
