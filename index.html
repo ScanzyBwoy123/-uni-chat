@@ -8,9 +8,9 @@
   <title>u n i chat</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=20261226-status-handle-clean3">
+  <link rel="stylesheet" href="./styles.css?v=20261226-status-header-clean4">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="./app.js?v=20261226-offline-restore3"></script>
+  <script defer src="./app.js?v=20261226-offline-restore4"></script>
 </head>
 <body>
   <div id="toastRegion" class="toast-region" aria-live="polite"></div>
@@ -184,7 +184,7 @@
     </div>
   </div>
   <div id="statusViewer" class="status-viewer hidden" role="dialog" aria-modal="true">
-    <header class="status-viewer-header"><button id="closeStatusViewer" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button><img id="statusViewerAvatar" class="status-viewer-avatar hidden" alt=""><span id="statusViewerAvatarFallback" class="status-viewer-avatar-fallback hidden">U</span><div class="status-viewer-heading"><strong id="statusViewerName">Status</strong><span id="statusViewerTime"></span></div></header>
+    <header class="status-viewer-header"><img id="statusViewerAvatar" class="status-viewer-avatar hidden" alt=""><span id="statusViewerAvatarFallback" class="status-viewer-avatar-fallback hidden">U</span><div class="status-viewer-heading"><strong id="statusViewerName">Status</strong><span id="statusViewerTime"></span></div></header>
     <div id="statusViewerProgress" class="status-viewer-progress"></div><div id="statusViewerContent" class="status-viewer-content"></div>
     <div class="status-viewer-footer">
       <button id="statusViewCountBtn" class="status-view-count hidden" type="button"><span>◉</span><strong id="statusViewCount">0</strong><small>Views</small></button>
@@ -193,9 +193,8 @@
     </div>
     <div id="statusViewerViews" class="status-viewer-views hidden">
       <div id="statusViewerHandle" class="status-viewer-handle" aria-label="Status viewers panel"><span></span></div>
-      <strong id="statusViewerViewHeading">Viewed by · 0</strong>
       <div id="statusViewerViewList"></div>
-      <strong id="statusViewerLikeHeading" class="status-viewer-like-heading">❤️ Liked by · 0</strong>
+      <strong id="statusViewerLikeHeading" class="status-viewer-like-heading">Likes</strong>
       <div id="statusViewerLikeList"></div>
     </div>
   </div>
