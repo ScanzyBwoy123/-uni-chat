@@ -1,53 +1,51 @@
 # u n i chat
 
-A mobile-first messaging web app hosted from GitHub Pages and backed by Supabase.
+Mobile-first messaging app hosted with GitHub Pages and backed by Supabase.
 
 ## Active backend
 
-The frontend now connects to the active Dangote Supabase project:
-
+- Supabase project: `devtools-api`
 - Project ref: `dchmgbhywyvprnhcjuma`
 - API URL: `https://dchmgbhywyvprnhcjuma.supabase.co`
-- Browser authentication uses the project's publishable key in `app.js`. Never place a service-role key in browser code.
-
-The previously paused `u n i chat` Supabase project is not used or restored.
+- Browser authentication uses the publishable key in `app.js`. Never put a service-role key in frontend code.
+- The paused `u n i chat` Supabase project is not used or restored.
 
 ## Isolated database
 
-All app-specific database objects use the `unic_` prefix so they remain separate from PulsePrep, ByteHarbor, JD IQ, GoalMind and SMS Monitor.
+All app-specific objects use the `unic_` prefix to keep this app separate from PulsePrep, ByteHarbor, JD IQ, GoalMind and SMS Monitor.
 
-- `unic_profiles`
-- `unic_conversations`, `unic_conversation_members`
-- `unic_messages`, `unic_message_user_hides`
-- `unic_message_reactions`, `unic_message_receipts`, `unic_attachments`
-- `unic_status_updates`, `unic_status_views`
-- `unic_call_sessions`, `unic_call_signals`
-- `unic_push_subscriptions`, `unic_blocked_users`
+Tables include profiles, conversations, members, messages, reactions, receipts, attachments, statuses, calls, push subscriptions and blocked users. RLS is enabled on every `unic_` table.
 
-Row Level Security is enabled on every `unic_` table. Signup creates the user's profile through an auth trigger. Direct chats are created by the `start_unic_direct_conversation` RPC.
+Direct chats use `start_unic_direct_conversation`. Group creation uses the validated `create_unic_group` RPC, which adds the creator as owner and validates selected members.
 
-Storage buckets are isolated as `unic-profile-pictures`, `unic-status-media` and `unic-chat-media`. Profile photos are public; chat and status media use authenticated access and signed URLs.
+Storage buckets:
+- `unic-profile-pictures` — public profile images.
+- `unic-status-media` — authenticated status media.
+- `unic-chat-media` — authenticated chat media and documents.
 
 ## Current frontend features
 
-- Email/password sign-in, registration and password recovery
-- Profiles, profile photos, online presence and people search
-- Direct and group conversations, text messages, replies, delete-for-me and delete-for-everyone\n- Message reactions (❤️ 😂 👍) with realtime updates\n- Delivered/read receipt indicators, including group read counts
-- Image/video attachments and voice notes
-- 24-hour text, image and video status updates with view tracking
-- Voice/video calling with WebRTC signalling and call history
-- PWA install support and offline message caching
+- Email/password sign-in, registration and password recovery.
+- Profiles, profile pictures, online presence and people search.
+- Direct chats and group creation.
+- Text messages, replies, delete-for-me and delete-for-everyone.
+- Emoji reactions (❤️ 😂 👍) with realtime updates.
+- Delivered/read indicators, including group read counts.
+- Forward messages, including copying media attachments into the destination conversation.
+- Image, video, voice-note and common document attachments (PDF, Word, Excel, PowerPoint, TXT and CSV).
+- 24-hour text, image and video status updates with view tracking.
+- Voice/video calls in one-to-one conversations.
+- PWA install support and offline message caching.
 
 ## Still to implement or configure
 
-- Group-chat creation and administration UI
-- Message reactions, delivered/read receipts, forwarding and richer attachment/document handling
-- Server-side push delivery. Device subscriptions can be stored, but this project does not yet have the `send-push` Edge Function or its VAPID private-key secrets.
-- Reliable calls on restrictive networks may require a TURN service; the current browser code uses public STUN servers only.
+- Group administration: rename groups, add/remove members, leave groups and transfer ownership.
+- Server-side push delivery. Device subscriptions can be stored, but the `send-push` Edge Function and VAPID private-key secrets are not configured.
+- TURN support may be needed for reliable calls on restrictive networks.
 - End-to-end encryption is not implemented. Do not describe messages as end-to-end encrypted.
 
-## Validation
+## Validation status
 
-The isolated tables, RLS policies and storage buckets have been created in the active project. Group creation is handled by a security-definer RPC that validates selected users and adds the creator as owner. Reactions and read receipts are included in Supabase Realtime. The frontend has been switched from the paused project to the active project and its table/bucket references have been updated.
+The isolated database tables, RLS policies, group-creation RPC, storage buckets and Realtime publication entries have been created. The frontend now targets the active project and has UI/code for the features listed above.
 
-A real account sign-in, media upload, two-device message exchange, push delivery and live WebRTC call have not yet been tested. Complete those tests before treating the app as production-ready.
+A real sign-up, two-account messaging session, group creation with multiple live accounts, attachment upload/download, forwarding and live call have not yet been tested. Test these flows before treating the app as production-ready.
