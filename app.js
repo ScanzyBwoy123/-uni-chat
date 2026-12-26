@@ -48,8 +48,9 @@ onlineUsers: new Set()
   function errorText(error){return error?.message||"Something went wrong. Please try again.";}
   function showAuthError(message){ui.authError.textContent=message;ui.authMessage.textContent="";}
   function showAuthMessage(message){ui.authMessage.textContent=message;ui.authError.textContent="";}
-  function showLoginMode(){ui.login.classList.remove("hidden");ui.signup.classList.add("hidden");$("showLoginBtn").classList.add("active");$("showSignupBtn").classList.remove("active");$("authHeading").textContent="Welcome back.";$("authSubheading").textContent="Sign in to continue your conversations.";showAuthMessage("");showAuthError("");}
-  function showSignupMode(){ui.signup.classList.remove("hidden");ui.login.classList.add("hidden");$("showSignupBtn").classList.add("active");$("showLoginBtn").classList.remove("active");$("authHeading").textContent="Find your people.";$("authSubheading").textContent="Create an account to get started.";showAuthMessage("");showAuthError("");}
+  function showLoginMode(){ui.login.classList.remove("hidden");ui.signup.classList.add("hidden");$("resetPasswordForm").classList.add("hidden");$("showLoginBtn").classList.add("active");$("showSignupBtn").classList.remove("active");$("authHeading").textContent="Welcome back.";$("authSubheading").textContent="Sign in to continue your conversations.";showAuthMessage("");showAuthError("");}
+  function showSignupMode(){ui.signup.classList.remove("hidden");ui.login.classList.add("hidden");$("resetPasswordForm").classList.add("hidden");$("showSignupBtn").classList.add("active");$("showLoginBtn").classList.remove("active");$("authHeading").textContent="Find your people.";$("authSubheading").textContent="Create an account to get started.";showAuthMessage("");showAuthError("");}
+  function showPasswordResetMode(){ui.login.classList.add("hidden");ui.signup.classList.add("hidden");$("resetPasswordForm").classList.remove("hidden");$("authHeading").textContent="Choose a new password";$("authSubheading").textContent="Enter a new password for your u n i chat account.";showAuthMessage("");showAuthError("");}
   function showSignedOut(){state.initializedUserId=null;ui.app.classList.add("hidden");$("mobileNav").classList.add("hidden");ui.auth.classList.remove("hidden");}
   function setComposerEnabled(on){ui.message.disabled=!on;ui.send.disabled=!on;ui.attach.disabled=!on;ui.media.disabled=!on;ui.voice.disabled=!on;}
   function cleanChannels(){
@@ -849,9 +850,9 @@ await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncom
     document.querySelectorAll(".password-toggle").forEach(btn=>btn.addEventListener("click",()=>{const input=$(btn.dataset.target);input.type=input.type==="password"?"text":"password";btn.textContent=input.type==="password"?"Show":"Hide";}));
     ui.signup.addEventListener("submit",async e=>{e.preventDefault();const displayName=$("displayName").value.trim(),username=$("username").value.trim().toLowerCase(),email=$("signupEmail").value.trim(),password=$("signupPassword").value;if(!displayName||displayName.length>40||! /^[a-zA-Z0-9_]{3,20}$/.test(username)||password.length<8){showAuthError("Check your name, username (3–20 letters/numbers/underscores) and password (8+ characters).");return;}const btn=$("signupBtn");btn.disabled=true;btn.textContent="Creating account…";try{const {data,error}=await db.auth.signUp({email,password,options:{emailRedirectTo:location.href.split("#")[0],data:{display_name:displayName,username}}});if(error)throw error;if(data.session)await initialize(data.user);else showAuthMessage("Account created. Check your email to confirm, then sign in.");}catch(err){showAuthError("Registration failed: "+errorText(err));}finally{btn.disabled=false;btn.textContent="Create account";}});
     ui.login.addEventListener("submit",async e=>{e.preventDefault();const btn=$("loginBtn");btn.disabled=true;btn.textContent="Signing in…";try{const {data,error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)throw error;await initialize(data.user);}catch(err){showAuthError("Login failed: "+errorText(err));}finally{btn.disabled=false;btn.textContent="Sign in";}});
-    $("recoverBtn").addEventListener("click",async()=>{const email=$("email").value.trim();if(!email){showAuthError("Enter your email address first.");return;}try{const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});if(error)throw error;showAuth
-     Message("Password reset instructions have been sent if the account exists.");
-}catch(e){showAuthError(errorText(e));}});
+    $("recoverBtn").addEventListener("click",async()=>{const email=$("email").value.trim();if(!email){showAuthError("Enter your email address first.");return;}const btn=$("recoverBtn");btn.disabled=true;try{const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});if(error)throw error;showAuthMessage("If an account exists for that email, password reset instructions have been sent.");}catch(e){showAuthError(errorText(e));}finally{btn.disabled=false;}});
+    $("resetPasswordForm").addEventListener("submit",async e=>{e.preventDefault();const password=$("newPassword").value,confirm=$("confirmNewPassword").value;if(password.length<8){showAuthError("Your new password must be at least 8 characters.");return;}if(password!==confirm){showAuthError("The passwords do not match.");return;}const btn=$("saveNewPasswordBtn");btn.disabled=true;btn.textContent="Updating…";try{const {error}=await db.auth.updateUser({password});if(error)throw error;await db.auth.signOut();$("newPassword").value="";$("confirmNewPassword").value="";showLoginMode();showAuthMessage("Your password has been changed. Sign in with your new password.");}catch(err){showAuthError("Could not update password: "+errorText(err));}finally{btn.disabled=false;btn.textContent="Update password";}});
+    $("backToLoginBtn").addEventListener("click",showLoginMode);
     ui.composer.addEventListener("submit",async e=>{e.preventDefault();const body=ui.message.value.trim();if(!body||!state.conversation)return;ui.send.disabled=true;try{await sendTextMessage(body);ui.message.value="";}catch(err){toast("Message could not be sent: "+errorText(err));}finally{ui.send.disabled=false;ui.message.focus();}});
     $("peopleSearch").addEventListener("input",renderPeople);$("newChatBtn").addEventListener("click",()=>{$("peopleSearch").focus();$("peopleSearch").scrollIntoView({behavior:"smooth",block:"center"});});$("emptyFindPeopleBtn").addEventListener("click",()=>{$("peopleSearch").focus();});
     $("backToPeopleBtn").addEventListener("click",()=>{$("chatPanel").classList.remove("mobile-open");$("chatActive").classList.add("hidden");$("chatEmptyState").classList.remove("hidden");state.conversation=null;setComposerEnabled(false);if(state.messageChannel){db.removeChannel(state.messageChannel);state.messageChannel=null;}});                                                                                                                                                          
@@ -973,6 +974,7 @@ async function loadInitialData(){
   bindCallEvents();
 
   db.auth.onAuthStateChange((event,session)=>{
+    if(event==="PASSWORD_RECOVERY"){showPasswordResetMode();return;}
     if(session?.user){
       state.user=session.user;
       showApp();
@@ -985,6 +987,7 @@ async function loadInitialData(){
 
   db.auth.getSession().then(({data,error})=>{
     if(error)throw error;
+    if(data.session?.user && window.location.hash.includes("type=recovery")){showPasswordResetMode();return;}
     if(data.session?.user){
       state.user=data.session.user;
       showApp();
