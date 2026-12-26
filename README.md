@@ -1,85 +1,53 @@
-# u n i chat — complete responsive frontend rebuild
+# u n i chat
 
-This ZIP contains the full static frontend replacement for the `ScanzyBwoy123/-uni-chat` repository. It is designed for the existing Supabase project and keeps the original repository's public browser key. It does not modify GitHub, deploy anything, change Supabase settings, or execute SQL.
+A mobile-first messaging web app hosted from GitHub Pages and backed by Supabase.
 
-## Included
-- `index.html`, `styles.css`, `app.js`
-- `sw.js`, `manifest.webmanifest`, `icons/icon.svg`
-- `TESTING.md` and this guide
+## Active backend
 
-## Existing Supabase configuration
-- Project URL: `https://zrgbzzxnoylevpwjavwr.supabase.co`
-- Project ID: `zrgbzzxnoylevpwjavwr`
-- Browser key: the existing Supabase publishable key already present in `app.js`.
-- Supabase JS v2 is loaded from jsDelivr.
+The frontend now connects to the active Dangote Supabase project:
 
-The frontend uses the existing schema/API names confirmed in the public repository source and the previous rebuilt implementation:
+- Project ref: `dchmgbhywyvprnhcjuma`
+- API URL: `https://dchmgbhywyvprnhcjuma.supabase.co`
+- Browser authentication uses the project's publishable key in `app.js`. Never place a service-role key in browser code.
 
-| Feature | Existing objects / fields used |
-|---|---|
-| Profiles | `profiles`: `id`, `display_name`, `username`, `avatar_path` |
-| Conversation membership | `conversation_members`: `conversation_id`, `user_id` |
-| Messages | `messages`: `id`, `conversation_id`, `sender_id`, `body`, `message_type`, `attachment_path`, `created_at`, `deleted_for_everyone` |
-| Hidden messages | `message_user_hides`: `message_id`, `user_id` |
-| Direct conversation | RPC `start_direct_conversation({ p_other_user_id })` |
-| Status updates | `status_updates`: `id`, `user_id`, `status_type`, `text_content`, `media_path`, `background_color`, `created_at`, `expires_at` |
-| Status views | `status_views`: `status_id`, `viewer_id` |
-| WebRTC call records | `call_sessions`: `id`, `conversation_id`, `caller_id`, `callee_id`, `call_type`, `status`, `created_at` |
-| WebRTC signalling | `call_signals`: `call_id`, `sender_id`, `recipient_id`, `signal_type`, `payload`, `created_at` |
-| Storage | `profile-pictures`, `status-media`, `chat-media` |
-| Push registration function | `save-push-subscription` Edge Function |
-| Push delivery function | `send-push` Edge Function |
+The previously paused `u n i chat` Supabase project is not used or restored.
 
-The call table/columns and signalling payload shape above are taken from the original repository's WebRTC code. The frontend assumes the corresponding Supabase tables, RLS policies and Realtime publication are already deployed and enabled. No migration is included or executed.
+## Isolated database
 
-## Calling
-- Starts audio/video calls by creating a `call_sessions` row with `status: "ringing"`.
-- Exchanges WebRTC offers, answers and ICE candidates through `call_signals` and Supabase Realtime.
-- Supports incoming-call prompts, accept, decline, end, microphone mute, camera toggle, and recent call history.
-- Calls require HTTPS (or localhost), microphone/camera permissions, browser WebRTC support, and working Supabase RLS/Realtime configuration.
-- The included ICE configuration uses public Google STUN servers. STUN-only connectivity is not guaranteed across all carrier, campus, office or restrictive NAT/firewall networks. A TURN service may be required for reliable connectivity; no TURN credentials are included.
-- The app requests the existing `send-push` Edge Function with `{ call_id }` to alert the recipient of an incoming call.
+All app-specific database objects use the `unic_` prefix so they remain separate from PulsePrep, ByteHarbor, JD IQ, GoalMind and SMS Monitor.
 
-## Push notifications
-- Uses the VAPID public key already present in the original repository's `app.js`.
-- Requests browser notification permission.
-- Creates/reuses a `PushSubscription` and registers `{ endpoint, p256dh, auth }` through `save-push-subscription`.
-- Requests `send-push` with `{ message_id }` for new messages and `{ call_id }` for incoming calls.
-- The service worker displays push events and opens the URL supplied in the notification payload.
-- The VAPID private key must remain in Supabase Edge Function secrets; it is not included in this ZIP.
+- `unic_profiles`
+- `unic_conversations`, `unic_conversation_members`
+- `unic_messages`, `unic_message_user_hides`
+- `unic_message_reactions`, `unic_message_receipts`, `unic_attachments`
+- `unic_status_updates`, `unic_status_views`
+- `unic_call_sessions`, `unic_call_signals`
+- `unic_push_subscriptions`, `unic_blocked_users`
 
-The push registration and delivery Edge Functions must already exist and accept the request bodies described above. The frontend cannot create server-side push delivery by itself.
+Row Level Security is enabled on every `unic_` table. Signup creates the user's profile through an auth trigger. Direct chats are created by the `start_unic_direct_conversation` RPC.
 
-## Local installation
-1. Download and extract the ZIP.
-2. Serve the directory over HTTP (do not open `index.html` using `file://`):
-   - `python -m http.server 8080`
-   - or use VS Code Live Server.
-3. Open `http://localhost:8080`.
-4. Sign in with an existing account or register if Supabase Auth permits it.
+Storage buckets are isolated as `unic-profile-pictures`, `unic-status-media` and `unic-chat-media`. Profile photos are public; chat and status media use authenticated access and signed URLs.
 
-## GitHub Pages deployment
-1. Review and test this ZIP locally.
-2. Extract the contents into the repository root in your own working copy.
-3. Commit and push only after you approve the result.
-4. The app uses relative asset paths for the GitHub Pages project site.
+## Current frontend features
 
-## Supabase deployment checks (no changes made by this task)
-Before production use, verify in your Supabase project:
-- Existing tables and columns listed above still match the app.
-- RLS permits authenticated members to read/write only conversations and calls they participate in.
-- `call_sessions` and `call_signals` are included in the `supabase_realtime` publication.
-- The existing `save-push-subscription` and `send-push` Edge Functions are deployed and configured with their server-side secrets, including the VAPID private key.
-- Storage policies permit the intended authenticated uploads/reads in `profile-pictures`, `status-media` and `chat-media`.
+- Email/password sign-in, registration and password recovery
+- Profiles, profile photos, online presence and people search
+- Direct conversations, text messages, replies, delete-for-me and delete-for-everyone
+- Image/video attachments and voice notes
+- 24-hour text, image and video status updates with view tracking
+- Voice/video calling with WebRTC signalling and call history
+- PWA install support and offline message caching
 
-No database migration is required by the frontend changes if these existing objects are already present. No SQL was run.
+## Still to implement or configure
 
-## Known limitations
-- Live Supabase integration was not exercised in this environment; actual call signalling, Edge Function responses and push delivery are not verified here.
-- STUN-only WebRTC may fail on some networks; TURN is the usual reliability improvement and requires your own service/credentials.
-- Browser push support varies by browser/platform. Permission must be granted and the Edge Functions must be deployed correctly.
-- Call history depends on `call_sessions` read policies allowing the signed-in user to read their own caller/callee records.
-- The frontend does not create or alter Supabase schema, RLS, Realtime publication, or Edge Functions.
+- Group-chat creation and administration UI
+- Message reactions, delivered/read receipts, forwarding and richer attachment/document handling
+- Server-side push delivery. Device subscriptions can be stored, but this project does not yet have the `send-push` Edge Function or its VAPID private-key secrets.
+- Reliable calls on restrictive networks may require a TURN service; the current browser code uses public STUN servers only.
+- End-to-end encryption is not implemented. Do not describe messages as end-to-end encrypted.
 
-## Security
-The browser key is a publishable key and is intended for frontend use. Never add a Supabase service-role key, VAPID private key, or other server secret to this repository.
+## Validation
+
+The isolated tables, RLS policies and storage buckets have been created in the active project. The frontend has been switched from the paused project to the active project and its table/bucket references have been updated.
+
+A real account sign-in, media upload, two-device message exchange, push delivery and live WebRTC call have not yet been tested. Complete those tests before treating the app as production-ready.
