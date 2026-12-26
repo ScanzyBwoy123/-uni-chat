@@ -5,6 +5,7 @@
   let passwordRecoveryPending = /(?:[?#&])type=recovery(?:&|$)/i.test(window.location.href);
   const SUPABASE_URL = "https://dchmgbhywyvprnhcjuma.supabase.co";
   const SUPABASE_KEY = "sb_publishable_Z7IAXc3Mcot4omAC6Al5EQ_7FR2vk99";
+  const OFFLINE_USER_KEY = "unic-chat-offline-user";
   const db = window.supabase?.createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
   });
@@ -886,7 +887,7 @@ async function startPresence(){
   state.presenceTimer=setInterval(updateLastSeen,30000);
 }
   async function initialize(user){
-    if(!user||!db)return;if(state.initializedUserId===user.id)return;state.initializedUserId=user.id;state.user=user;
+    if(!user||!db)return;if(state.initializedUserId===user.id)return;state.initializedUserId=user.id;state.user=user;try{localStorage.setItem(OFFLINE_USER_KEY,user.id);}catch(e){}
     ui.auth.classList.add("hidden");ui.app.classList.remove("hidden");$("mobileNav").classList.remove("hidden");switchSection("chats");
     try{await loadMyProfile();await loadPeople();await loadConversations();
       if(navigator.onLine){startPresence().catch(e=>console.warn("Presence unavailable:",e));await loadStatuses().catch(e=>console.warn("Statuses unavailable:",e));subscribeInbox();subscribeToIncomingCalls().catch(e=>console.warn("Incoming call setup:",e));loadCallHistory().catch(e=>console.warn("Call history:",e));flushOfflineOutbox().catch(e=>console.warn("Offline sync:",e));}
@@ -1146,6 +1147,7 @@ async function cleanupCall(){stopCallTone();if(callState.timer){clearInterval(ca
 async function loadCallHistory(){if(!state.user)return;const {data,error}=await db.from("unic_call_sessions").select("id,conversation_id,caller_id,callee_id,call_type,status,created_at").or("caller_id.eq."+state.user.id+",callee_id.eq."+state.user.id).order("created_at",{ascending:false}).limit(30);if(error)throw error;const list=$("callHistoryList");if(!list)return;list.replaceChildren();if(!data?.length){const empty=document.createElement("div");empty.className="empty-state compact";empty.textContent="No calls yet. Start an audio or video call from a conversation.";list.append(empty);return;}for(const call of data){const otherId=call.caller_id===state.user.id?call.callee_id:call.caller_id;const profile=await fetchProfile(otherId).catch(()=>null);const row=document.createElement("div");row.className="call-history-item";const icon=document.createElement("span");icon.className="call-history-icon";icon.textContent=call.call_type==="video"?"▣":"☎";const copy=document.createElement("span");copy.className="call-history-copy";const name=document.createElement("strong");name.textContent=profile?.display_name||"u n i chat member";const detail=document.createElement("small");detail.textContent=(call.caller_id===state.user.id?"Outgoing":"Incoming")+" · "+(call.call_type||"audio");copy.append(name,detail);const meta=document.createElement("span");meta.className="call-history-meta";meta.textContent=(call.status||"call")+"\n"+new Date(call.created_at).toLocaleDateString();row.append(icon,copy,meta);row.title="Open conversation";row.addEventListener("click",async()=>{const conv=state.conversations.find(c=>c.conversationId===call.conversation_id);if(conv)await openConversation(call.conversation_id,conv.profile);else if(profile)await startConversation(profile.id);switchSection("chats");});list.append(row);}}
 function bindCallEvents(){$("audioCallMenuItem").addEventListener("click",()=>startCall("audio"));$("videoCallMenuItem").addEventListener("click",()=>startCall("video"));$("acceptCallBtn").addEventListener("click",async()=>{try{await acquireCallMedia();await updateCallStatus("accepted");}catch(e){toast("Could not accept call: "+errorText(e));}});$("declineCallBtn").addEventListener("click",()=>updateCallStatus("declined").catch(e=>toast(errorText(e))));$("endCallBtn").addEventListener("click",()=>updateCallStatus("ended").catch(e=>toast(errorText(e))));$("closeCallBtn").addEventListener("click",()=>updateCallStatus("ended").catch(e=>toast(errorText(e))));$("muteCallBtn").addEventListener("click",()=>{if(!callState.stream)return;callState.muted=!callState.muted;callState.stream.getAudioTracks().forEach(t=>t.enabled=!callState.muted);$("muteCallBtn").classList.toggle("is-off",callState.muted);$("muteCallBtn").title=callState.muted?"Unmute microphone":"Mute microphone";});$("cameraCallBtn").addEventListener("click",()=>{if(callState.type!=="video"||!callState.stream)return;callState.camera=!callState.camera;callState.stream.getVideoTracks().forEach(t=>t.enabled=callState.camera);$("cameraCallBtn").classList.toggle("is-off",!callState.camera);$("cameraCallBtn").title=callState.camera?"Turn camera off":"Turn camera on";});}
    // Compatibility helpers for authentication
+async function restoreOfflineIdentity(){if(navigator.onLine)return false;let id=null;try{id=localStorage.getItem(OFFLINE_USER_KEY);}catch(e){}if(!id)return false;state.user={id};showApp();loadInitialData().catch(e=>console.warn("Offline restore:",e));return true;}
 function showApp(){
   ui.auth.classList.add("hidden");
   ui.app.classList.remove("hidden");
@@ -1167,6 +1169,7 @@ async function loadInitialData(){
       cleanChannels();
       state.user=null;
       state.conversation=null;
+      try{localStorage.removeItem(OFFLINE_USER_KEY);}catch(e){}
       showSignedOut();
     }catch(e){
       toast("Could not sign out: "+errorText(e));
@@ -1195,7 +1198,7 @@ async function loadInitialData(){
       loadInitialData().catch(e=>toast("Could not load chats: "+errorText(e)));
     }else{
       state.user=null;
-      showSignedOut();
+      if(!restoreOfflineIdentity())showSignedOut();
     }
   });
 
@@ -1212,8 +1215,8 @@ async function loadInitialData(){
       showApp();
       loadInitialData().catch(e=>toast("Could not load chats: "+errorText(e)));
     }else{
-      showSignedOut();
+      if(!restoreOfflineIdentity())showSignedOut();
     }
-  }).catch(e=>showAuthError(errorText(e)));
+  }).catch(e=>{if(!restoreOfflineIdentity())showAuthError(errorText(e));});
   if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(e=>console.warn("Offline shell registration:",e)));}
 })();
