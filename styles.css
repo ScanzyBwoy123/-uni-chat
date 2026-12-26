@@ -470,3 +470,7 @@
 .status-viewer-header .status-viewer-avatar{margin-left:2px}
 .status-viewer-like-heading{font-size:12px!important;font-weight:700!important;color:#7b8981!important;margin:8px 0 4px!important}
 .status-viewer-views #statusViewerViewList:empty{display:none}
+
+/* Keep the engagement sheet completely off-canvas until an upward swipe */
+.status-viewer-views:not(.expanded){transform:translateY(100%)!important;pointer-events:none!important}
+.status-viewer-views.expanded{transform:translateY(0)!important;pointer-events:auto!important}
