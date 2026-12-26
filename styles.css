@@ -422,3 +422,42 @@
 .status-like-btn:disabled{opacity:.65}
 .status-viewer-like-heading{display:block;margin-top:18px;padding-top:14px;border-top:1px solid #e5ece7}
 .status-viewer-views #statusViewerLikeList{padding-bottom:8px}
+
+/* WhatsApp-inspired full-screen status presentation */
+.status-viewer{background:#101713;overflow:hidden}
+.status-viewer-header{height:auto!important;min-height:76px;padding:calc(10px + env(safe-area-inset-top)) 18px 10px!important;gap:12px!important;z-index:3}
+.status-viewer-header>button{width:34px;height:38px;display:grid;place-items:center;flex:0 0 34px}
+.status-viewer-avatar,.status-viewer-avatar-fallback{width:42px;height:42px;flex:0 0 42px;border-radius:50%;object-fit:cover}
+.status-viewer-avatar-fallback{display:grid;place-items:center;background:#dceee5;color:#147c55;font-weight:700}
+.status-viewer-heading{display:flex;flex-direction:column;gap:3px;min-width:0}
+.status-viewer-heading strong{font-size:15px!important}
+.status-viewer-heading span{margin:0!important;font-size:12px!important;color:#d3ded7!important}
+.status-viewer-progress{z-index:3;padding:4px 14px 8px!important}
+.status-viewer-progress span{height:4px!important}
+.status-viewer-content{position:relative;min-height:0;padding:12px 18px 105px!important}
+.status-viewer-content>img,.status-viewer-content>video{width:100%;height:100%;object-fit:contain}
+.status-text-content{max-width:100%;font-size:clamp(28px,7vw,42px)}
+.status-audio-card{width:min(100%,560px);min-height:94px;padding:16px;border-radius:22px;background:#ffffff28;display:flex;align-items:center;gap:13px}
+.status-audio-play{width:46px;height:46px;border:0;border-radius:50%;background:#fff;color:#087f5b;font-size:18px;flex:0 0 46px}
+.status-audio-wave{display:flex;align-items:center;justify-content:center;gap:3px;flex:1;min-width:0;height:44px;overflow:hidden}
+.status-audio-wave i{width:3px;min-width:2px;border-radius:5px;background:#fff;opacity:.9}
+.status-audio-time{font-size:13px;white-space:nowrap;color:#fff}
+.status-audio-card audio{display:none}
+.status-viewer-footer{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:12px 20px calc(18px + env(safe-area-inset-bottom));pointer-events:none}
+.status-viewer-footer button{pointer-events:auto;border:0;background:transparent;color:#fff;display:flex;align-items:center;gap:8px;font-size:17px}
+.status-view-count{flex-direction:column!important;align-items:flex-start!important;gap:1px!important}
+.status-view-count span{font-size:23px}.status-view-count strong{font-size:18px}.status-view-count small,.status-share-btn small{font-size:12px}
+.status-share-btn{flex-direction:column!important;gap:0!important;font-size:26px!important}
+.status-like-btn{position:static!important;margin-left:auto;margin-right:12px}
+.status-viewer-views{max-height:72%;border-radius:22px 22px 0 0;box-shadow:0 -8px 32px #0003}
+.status-viewer-views:not(.expanded){transform:translateY(calc(100% - 62px))}
+.voice-status-editor{display:grid;gap:12px}
+.voice-status-editor audio{width:100%}
+.voice-status-editor p{color:var(--muted);font-size:13px}
+.voice-status-editor #voiceStatusDuration{font-weight:700;text-align:center;padding:8px}
+.status-media-caption{z-index:2}
+@media(max-width:650px){
+ .status-viewer-header{min-height:82px;padding-top:calc(12px + env(safe-area-inset-top))!important}
+ .status-viewer-content{padding:8px 12px 112px!important}
+ .status-viewer-footer{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
