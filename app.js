@@ -748,8 +748,16 @@ async function deleteMessageForEveryone(message) {
   async function renderStatus(){
     clearTimeout(state.statusTimer);
     const item=state.activeStatuses[state.activeStatusIndex];if(!item)return;
-    const content=$("statusViewerContent");content.replaceChildren();content.style.background=item.status_type==="text"?(item.background_color||"#087f5b"):"#111";
+    const content=$("statusViewerContent");content.replaceChildren();
+    content.style.background=item.status_type==="text"?(item.background_color||"#087f5b"):"#111";
+    const own=item.user_id===state.user.id;
+    const profile=own?state.profile:(await db.from("unic_profiles").select("display_name,username,avatar_path").eq("id",item.user_id).maybeSingle()).data;
+    const displayName=own?"Me":(profile?.display_name||profile?.username||"Status");
+    $("statusViewerName").textContent=displayName;
     $("statusViewerTime").textContent=new Date(item.created_at).toLocaleString();
+    const avatar=$("statusViewerAvatar"),fallback=$("statusViewerAvatarFallback"),url=avatarUrl(profile?.avatar_path);
+    if(url){avatar.src=url;avatar.classList.remove("hidden");fallback.classList.add("hidden");}
+    else{avatar.classList.add("hidden");fallback.textContent=(displayName||"U").slice(0,1).toUpperCase();fallback.classList.remove("hidden");}
     const progress=$("statusViewerProgress");progress.replaceChildren();
     state.activeStatuses.forEach((s,i)=>{
       const track=document.createElement("span");track.className="status-progress-track";
@@ -764,6 +772,18 @@ async function deleteMessageForEveryone(message) {
         const {data,error}=await db.storage.from("unic-status-media").createSignedUrl(item.media_path,3600);if(error)throw error;
         if(item.status_type==="image"){
           const img=document.createElement("img");img.src=data.signedUrl;img.alt="Status photo";content.append(img);
+        }else if(item.status_type==="audio"){
+          const card=document.createElement("div");card.className="status-audio-card";
+          const play=document.createElement("button");play.type="button";play.className="status-audio-play";play.textContent="▶";
+          const waveform=document.createElement("div");waveform.className="status-audio-wave";waveform.setAttribute("aria-label","Voice status audio waveform");
+          for(let n=0;n<34;n++){const bar=document.createElement("i");bar.style.height=(7+((n*17)%23))+"px";waveform.append(bar);}
+          const time=document.createElement("span");time.className="status-audio-time";time.textContent="0:00";
+          const audio=document.createElement("audio");audio.src=data.signedUrl;audio.preload="metadata";
+          audio.addEventListener("loadedmetadata",()=>{time.textContent=formatAudioTime(audio.duration);});
+          audio.addEventListener("timeupdate",()=>{time.textContent=formatAudioTime(audio.currentTime);});
+          audio.addEventListener("ended",()=>advanceStatus(1),{once:true});
+          play.addEventListener("click",async()=>{if(audio.paused){try{await audio.play();play.textContent="Ⅱ";}catch(e){toast("Could not play this voice status.");}}else{audio.pause();play.textContent="▶";}});
+          card.append(play,waveform,time,audio);content.append(card);
         }else{
           const video=document.createElement("video");video.src=data.signedUrl;video.autoplay=true;video.playsInline=true;video.muted=false;video.controls=false;content.append(video);
           video.addEventListener("ended",()=>advanceStatus(1),{once:true});
@@ -771,18 +791,25 @@ async function deleteMessageForEveryone(message) {
       }catch(e){content.textContent="Unable to load this update.";}
     }
     if(item.text_content&&item.status_type!=="text"){const cap=document.createElement("p");cap.className="status-media-caption";cap.textContent=item.text_content;content.append(cap);}
-    if(item.user_id!==state.user.id){
+    $("statusViewCountBtn").classList.toggle("hidden",!own);
+    $("statusShareBtn").classList.remove("hidden");
+    if(own){
+      const {count,error}=await db.from("unic_status_views").select("*",{count:"exact",head:true}).eq("status_id",item.id);
+      $("statusViewCount").textContent=error?"0":String(count||0);
+    }
+    if(!own){
       const {error}=await db.from("unic_status_views").upsert({status_id:item.id,viewer_id:state.user.id},{onConflict:"status_id,viewer_id",ignoreDuplicates:true});
       if(error&&error.code!=="23505")console.warn(error);
     }
     await loadStatusViewers(item);
-    const duration=item.status_type==="video"?0:5000;
+    const duration=item.status_type==="video"||item.status_type==="audio"?0:5000;
     if(duration){
       const fill=progress.children[state.activeStatusIndex]?.querySelector("i");
       requestAnimationFrame(()=>{if(fill){fill.style.transition="width "+duration+"ms linear";fill.style.width="100%";}});
       state.statusTimer=setTimeout(()=>advanceStatus(1),duration);
     }
   }
+  function formatAudioTime(seconds){if(!Number.isFinite(seconds))return "0:00";const n=Math.floor(seconds);return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");}
   async function advanceStatus(direction){
     clearTimeout(state.statusTimer);
     const next=state.activeStatusIndex+direction;
@@ -792,15 +819,36 @@ async function deleteMessageForEveryone(message) {
   }
   function closeStatusViewer(){
     clearTimeout(state.statusTimer);state.statusTimer=null;
-    const video=$("statusViewerContent").querySelector("video");if(video)video.pause();
+    $("statusViewerContent").querySelectorAll("video,audio").forEach(media=>media.pause());
     $("statusViewer").classList.add("hidden");$("statusViewerContent").replaceChildren();
+    $("statusViewerViews").classList.remove("expanded");
+  }
+  async function shareCurrentStatus(){
+    const item=state.activeStatuses[state.activeStatusIndex];if(!item)return;
+    const url=location.href.split("#")[0];
+    try{if(navigator.share)await navigator.share({title:"Status on u n i chat",text:"View this update on u n i chat",url});else if(navigator.clipboard){await navigator.clipboard.writeText(url);toast("Link copied.");}else toast("Sharing is not available in this browser.");}
+    catch(e){if(e.name!=="AbortError")toast("Could not share this update.");}
   }
   function openActionSheet(){$("actionSheet").classList.remove("hidden");}
   function closeActionSheet(){$("actionSheet").classList.add("hidden");}
-  function openStatusComposer(){$("statusComposer").classList.remove("hidden");$("statusChoiceView").classList.remove("hidden");$("textStatusEditor").classList.add("hidden");$("mediaStatusEditor").classList.add("hidden");}
-  function closeStatusComposer(){$("statusComposer").classList.add("hidden");state.selectedFile=null;if(state.previewUrl)URL.revokeObjectURL(state.previewUrl);state.previewUrl=null;$("statusMediaInput").value="";}
+  function openStatusComposer(){$("statusComposer").classList.remove("hidden");$("statusChoiceView").classList.remove("hidden");$("textStatusEditor").classList.add("hidden");$("mediaStatusEditor").classList.add("hidden");$("voiceStatusEditor").classList.add("hidden");}
+  function closeStatusComposer(){$("statusComposer").classList.add("hidden");state.selectedFile=null;if(state.previewUrl)URL.revokeObjectURL(state.previewUrl);state.previewUrl=null;$("statusMediaInput").value="";$("voiceStatusPreview").removeAttribute("src");$("voiceStatusPreview").load();$("voiceStatusPreview").classList.add("hidden");}
   async function postTextStatus(){const text=$("textStatusInput").value.trim();if(!text){toast("Write something before posting.");return;}const btn=$("postTextStatus");btn.disabled=true;try{const {error}=await db.from("unic_status_updates").insert({user_id:state.user.id,status_type:"text",text_content:text,background_color:state.statusColor,expires_at:new Date(Date.now()+86400000).toISOString()});if(error)throw error;$("textStatusInput").value="";closeStatusComposer();await loadStatuses();toast("Your status has been shared.");}catch(e){toast("Could not post status: "+errorText(e));}finally{btn.disabled=false;}}
-  async function postMediaStatus(){const file=state.selectedFile;if(!file){toast("Choose a photo or video first.");return;}const video=file.type.startsWith("video/");const path=`${state.user.id}/${Date.now()}-${crypto.randomUUID()}.${(file.name.split(".").pop()|| (video?"mp4":"jpg")).toLowerCase()}`;const btn=$("postMediaStatus");btn.disabled=true;let uploaded=false;try{const {error}=await db.storage.from("unic-status-media").upload(path,file,{contentType:file.type,upsert:false});if(error)throw error;uploaded=true;const {error:insertError}=await db.from("unic_status_updates").insert({user_id:state.user.id,status_type:video?"video":"image",media_path:path,text_content:$("mediaStatusCaption").value.trim()||null,expires_at:new Date(Date.now()+86400000).toISOString()});if(insertError)throw insertError;closeStatusComposer();await loadStatuses();toast("Your update has been shared.");}catch(e){if(uploaded)await db.storage.from("unic-status-media").remove([path]);toast("Could not share update: "+errorText(e));}finally{btn.disabled=false;}}
+  async function postMediaStatus(){
+    const file=state.selectedFile;if(!file){toast("Choose a photo, video or voice note first.");return;}
+    const audio=file.type.startsWith("audio/"),video=file.type.startsWith("video/");
+    const type=audio?"audio":video?"video":"image";
+    const fallbackExt=audio?"webm":video?"mp4":"jpg";
+    const ext=(file.name.split(".").pop()||fallbackExt).toLowerCase();
+    const path=`${state.user.id}/${Date.now()}-${crypto.randomUUID()}.${ext}`;
+    const btn=$("postMediaStatus");btn.disabled=true;let uploaded=false;
+    try{
+      const {error}=await db.storage.from("unic-status-media").upload(path,file,{contentType:file.type||"application/octet-stream",upsert:false});if(error)throw error;uploaded=true;
+      const {error:insertError}=await db.from("unic_status_updates").insert({user_id:state.user.id,status_type:type,media_path:path,text_content:$("mediaStatusCaption").value.trim()||null,expires_at:new Date(Date.now()+86400000).toISOString()});if(insertError)throw insertError;
+      closeStatusComposer();await loadStatuses();toast("Your update has been shared.");
+    }catch(e){if(uploaded)await db.storage.from("unic-status-media").remove([path]);toast("Could not share update: "+errorText(e));}
+    finally{btn.disabled=false;}
+  }
   async function uploadProfilePhoto(file){if(!file||!state.user)return;if(!file.type.startsWith("image/")){toast("Choose an image file.");return;}if(file.size>10*1024*1024){toast("Profile photo must be smaller than 10 MB.");return;}const ext=(file.name.split(".").pop()||"jpg").toLowerCase();const path=`${state.user.id}/${crypto.randomUUID()}.${ext}`;try{const {error:upError}=await db.storage.from("unic-profile-pictures").upload(path,file,{contentType:file.type,upsert:false});if(upError)throw upError;const old=state.profile?.avatar_path;const {error}=await db.from("unic_profiles").update({avatar_path:path}).eq("id",state.user.id);if(error){await db.storage.from("unic-profile-pictures").remove([path]);throw error;}state.profile.avatar_path=path;setAvatar(path);$("profilePhotoStatus").textContent="Tap to add an update or change your photo";if(old)db.storage.from("unic-profile-pictures").remove([old]).then(()=>{});toast("Profile picture updated. No status was created.");}catch(e){toast("Could not update profile picture: "+errorText(e));}}
   async function saveProfile(){const name=$("profileNameInput").value.trim();const username=$("profileUsernameInput").value.trim().toLowerCase();if(!name||name.length>40){toast("Display name must be between 1 and 40 characters.");return;}if(!/^[a-zA-Z0-9_]{3,20}$/.test(username)){toast("Username must be 3–20 characters using letters, numbers or underscores.");return;}const button=$("saveProfileBtn");button.disabled=true;button.textContent="Saving…";try{const {data,error}=await db.from("unic_profiles").update({display_name:name,username}).eq("id",state.user.id).select("id,display_name,username,avatar_path,last_seen_at").maybeSingle();if(error){if(error.code==="23505")throw new Error("That username is already taken. Choose another one.");throw error;}if(!data)throw new Error("Your profile could not be found. Sign out and sign in again.");state.profile=data;setAvatar(data.avatar_path);await loadPeople();await loadConversations();toast("Your profile has been restored.");$("profileModal").classList.add("hidden");}catch(e){toast("Could not save profile: "+errorText(e));}finally{button.disabled=false;button.textContent="Save profile";}}
   async function startVoiceRecording(){if(state.recorder?.state==="recording"){state.recorder.stop();return;}if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast("Voice recording is not supported in this browser.");return;}try{state.stream=await navigator.mediaDevices.getUserMedia({audio:true});const types=["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg;codecs=opus"];const mime=types.find(t=>MediaRecorder.isTypeSupported(t));state.recorder=new MediaRecorder(state.stream,mime?{mimeType:mime}:undefined);state.chunks=[];state.recorder.ondataavailable=e=>{if(e.data.size)state.chunks.push(e.data);};state.recorder.onstop=async()=>{const blob=new Blob(state.chunks,{type:state.recorder.mimeType||"audio/webm"});state.stream?.getTracks().forEach(t=>t.stop());state.stream=null;$("recordingStatus").classList.add("hidden");ui.voice.classList.remove("recording");try{await sendVoice(blob);}catch(e){toast("Voice message failed: "+errorText(e));}};state.recorder.start();$("recordingStatus").classList.remove("hidden");ui.voice.classList.add("recording");}catch(e){toast("Microphone unavailable: "+errorText(e));}}
@@ -989,6 +1037,38 @@ await loadConversations();await loadStatuses();subscribeInbox();subscribeToIncom
     $("logoutBtn").addEventListener("click",signOut);$("openProfileSettings").addEventListener("click",()=>$("profileModal").classList.remove("hidden"));$("openNotificationSettings").addEventListener("click",enableNotifications);$("openPrivacySettings").addEventListener("click",()=>toast("No privacy preference table or API was found; no inactive toggles are shown."));
     $("myStatusAction").addEventListener("click",openActionSheet);$("myStatusViewBtn").addEventListener("click",async()=>{const button=$("myStatusViewBtn");button.disabled=true;try{await loadStatuses();const mine=state.statusGroups.get(state.user.id)||[];if(mine.length)await openStatusViewer(mine,"Your status");else openActionSheet();}catch(error){toast("Could not load your status: "+errorText(error));}finally{button.disabled=false;}});$("cancelActionSheet").addEventListener("click",closeActionSheet);$("actionSheet").addEventListener("click",e=>{if(e.target===$("actionSheet"))closeActionSheet();});$("addStatusAction").addEventListener("click",()=>{closeActionSheet();openStatusComposer();});$("changeProfilePhotoBtn").addEventListener("click",()=>{closeActionSheet();$("profilePhotoInput").click();});
     $("profilePhotoInput").addEventListener("change",e=>{uploadProfilePhoto(e.target.files?.[0]);e.target.value="";});$("closeStatusComposer").addEventListener("click",closeStatusComposer);$("createTextStatusBtn").addEventListener("click",()=>{$("statusChoiceView").classList.add("hidden");$("textStatusEditor").classList.remove("hidden");});$("mediaStatusOption").addEventListener("click",()=>$("statusMediaInput").click());
+    let voiceRecorder=null,voiceChunks=[],voiceStream=null,voiceStartedAt=0;
+    $("voiceStatusOption").addEventListener("click",()=>{$("statusChoiceView").classList.add("hidden");$("voiceStatusEditor").classList.remove("hidden");});
+    $("startVoiceStatus").addEventListener("click",async()=>{
+      if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast("Voice recording is not supported in this browser.");return;}
+      try{
+        voiceStream=await navigator.mediaDevices.getUserMedia({audio:true});
+        const types=["audio/mp4","audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus"];
+        const mime=types.find(t=>MediaRecorder.isTypeSupported(t))||"";
+        voiceRecorder=new MediaRecorder(voiceStream,mime?{mimeType:mime}:{});
+        voiceChunks=[];voiceStartedAt=Date.now();
+        voiceRecorder.ondataavailable=e=>{if(e.data.size)voiceChunks.push(e.data);};
+        voiceRecorder.onstop=()=>{
+          voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;
+          const blob=new Blob(voiceChunks,{type:voiceRecorder.mimeType||"audio/webm"});
+          const ext=blob.type.includes("mp4")?"m4a":blob.type.includes("ogg")?"ogg":"webm";
+          state.selectedFile=new File([blob],"voice-status."+ext,{type:blob.type});
+          if(state.previewUrl)URL.revokeObjectURL(state.previewUrl);
+          state.previewUrl=URL.createObjectURL(blob);
+          $("voiceStatusPreview").src=state.previewUrl;$("voiceStatusPreview").classList.remove("hidden");
+          $("startVoiceStatus").classList.add("hidden");$("stopVoiceStatus").classList.add("hidden");
+          $("recordVoiceAgain").classList.remove("hidden");$("postVoiceStatus").classList.remove("hidden");
+          $("voiceStatusDuration").textContent=formatAudioTime((Date.now()-voiceStartedAt)/1000);
+        };
+        voiceRecorder.start();$("startVoiceStatus").classList.add("hidden");$("stopVoiceStatus").classList.remove("hidden");$("voiceStatusDuration").textContent="Recording…";
+      }catch(e){toast("Microphone access is required to record a voice status.");}
+    });
+    $("stopVoiceStatus").addEventListener("click",()=>{if(voiceRecorder?.state==="recording")voiceRecorder.stop();});
+    $("recordVoiceAgain").addEventListener("click",()=>{state.selectedFile=null;$("voiceStatusPreview").pause();$("voiceStatusPreview").classList.add("hidden");$("recordVoiceAgain").classList.add("hidden");$("postVoiceStatus").classList.add("hidden");$("startVoiceStatus").classList.remove("hidden");});
+    $("postVoiceStatus").addEventListener("click",postMediaStatus);
+    $("statusViewCountBtn").addEventListener("click",()=>{$("statusViewerViews").classList.add("expanded");});
+    $("statusShareBtn").addEventListener("click",shareCurrentStatus);
+
         $("statusMediaInput").addEventListener("change",e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith("image/")&&!file.type.startsWith("video/")){toast("Choose a photo or video.");return;}if(file.size>50*1024*1024){toast("Media must be smaller than 50 MB.");return;}state.selectedFile=file;if(state.previewUrl)URL.revokeObjectURL(state.previewUrl);state.previewUrl=URL.createObjectURL(file);const box=$("statusMediaPreview");box.replaceChildren();const el=document.createElement(file.type.startsWith("video/")?"video":"img");el.src=state.previewUrl;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;}else el.alt="Status preview";box.append(el);$("statusChoiceView").classList.add("hidden");$("mediaStatusEditor").classList.remove("hidden");});$("postTextStatus").addEventListener("click",postTextStatus);$("postMediaStatus").addEventListener("click",postMediaStatus);document.querySelectorAll("[data-color]").forEach(btn=>btn.addEventListener("click",()=>{state.statusColor=btn.dataset.color;$("textStatusEditor").style.background=state.statusColor;$("textStatusEditor").style.color="#fff";}));
     $("closeStatusViewer").addEventListener("click",closeStatusViewer);$("statusLikeBtn").addEventListener("click",toggleStatusLike);$("statusViewerContent").addEventListener("click",e=>{if(e.target.closest("video"))return;if(Date.now()-statusSwipeAt<500)return;const rect=$("statusViewerContent").getBoundingClientRect();advanceStatus(e.clientX>rect.left+rect.width/2?1:-1);});
     let statusTouchX=0,statusTouchY=0,statusSwipeAt=0;$("statusViewerContent").addEventListener("touchstart",e=>{statusTouchX=e.touches[0].clientX;statusTouchY=e.touches[0].clientY;},{passive:true});$("statusViewerContent").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-statusTouchX,dy=e.changedTouches[0].clientY-statusTouchY;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)){statusSwipeAt=Date.now();advanceStatus(dx<0?1:-1);}},{passive:true});
