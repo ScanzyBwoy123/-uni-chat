@@ -507,3 +507,111 @@
 
 .status-viewer-content{display:flex!important;align-items:center!important;justify-content:center!important;flex-direction:column!important}
 .status-viewer-content>img,.status-viewer-content>video{max-height:100%;max-width:100%;object-fit:contain}
+
+
+/* WhatsApp-inspired conversation screen — visual layer only; messaging logic is unchanged */
+.chat-active{background:#202a27}
+.chat-head{
+  background:rgba(39,47,44,.96);
+  color:#f7faf8;
+  border-bottom:1px solid rgba(255,255,255,.08);
+  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(18px);
+}
+.chat-head .icon-button{color:#f0f5f1;border-radius:50%}
+.chat-head .icon-button:hover{background:#ffffff18;color:#fff}
+.chat-person strong{color:#fff;font-size:15px;font-weight:650}
+.chat-person small{color:#c0cbc4;font-size:11px}
+.chat-avatar-wrap,.chat-avatar,.chat-avatar.fallback{width:46px;height:46px}
+.messages{
+  background:
+    radial-gradient(ellipse at 20% 15%,rgba(120,142,122,.20),transparent 42%),
+    radial-gradient(ellipse at 85% 70%,rgba(105,123,109,.18),transparent 40%),
+    linear-gradient(145deg,#42443b 0%,#303b35 48%,#514039 100%);
+  padding:18px clamp(12px,4vw,48px);
+  gap:12px;
+}
+.message{
+  max-width:min(82%,560px);
+  padding:10px 12px 7px;
+  border:0;
+  border-radius:17px;
+  color:#f7f7f5;
+  font-size:15px;
+  line-height:1.42;
+  box-shadow:0 2px 5px #0002;
+}
+.message.sent{
+  background:#075e4b;
+  color:#f7fffb;
+  border-radius:17px 17px 4px 17px;
+}
+.message.received{
+  background:#242725;
+  color:#f5f5f3;
+  border-radius:17px 17px 17px 4px;
+}
+.message-time{color:#b7c5bd;font-size:10px;margin-top:5px}
+.message-receipt{color:#a8d9ed}
+.message-receipt.is-read{color:#53c8ee}
+.message img,.message video{
+  max-width:min(100%,440px);
+  max-height:64dvh;
+  border-radius:13px;
+  object-fit:cover;
+}
+.message audio{width:min(100%,460px);min-width:min(260px,65vw);filter:invert(.86) hue-rotate(100deg) saturate(.55)}
+.message-file-link{background:#ffffff16;color:#d7f5e5}
+.reply-quote{background:#ffffff16;border-left:3px solid #8bd0ad;color:inherit;border-radius:8px;padding:8px 10px;margin-bottom:8px}
+.message-reactions{margin-top:7px}
+.reaction-chip{background:#263b32;color:#f3fff8;border-color:#79b99a}
+.reaction-chip.mine{background:#164e3c;color:#fff;border-color:#83d4a7}
+.system-message{background:#1e2924cc;color:#e4ebe6}
+.composer{
+  background:#242522;
+  border-top:1px solid #ffffff12;
+  padding:12px 14px calc(12px + env(safe-area-inset-bottom));
+  gap:9px;
+}
+.composer input[type=text]{
+  min-height:52px;
+  border:1px solid #3c403c;
+  background:#171918;
+  color:#f6f8f6;
+  border-radius:27px;
+  padding:14px 19px;
+  font-size:15px;
+}
+.composer input[type=text]::placeholder{color:#a0a5a1}
+.composer-icon{color:#e1e8e3;width:42px;height:42px;flex-basis:42px}
+.composer-icon:hover{background:#ffffff16;color:#fff}
+.send-button{width:48px;height:48px;flex:0 0 48px;background:#087f5b}
+@media(max-width:650px){
+  .chat-active{height:100dvh;background:#202a27}
+  .chat-head{
+    height:calc(66px + env(safe-area-inset-top));
+    flex-basis:calc(66px + env(safe-area-inset-top));
+    padding:env(safe-area-inset-top) 10px 0;
+    gap:8px;
+  }
+  .chat-head-actions .icon-button{width:40px;height:40px}
+  .messages{
+    padding:14px 12px 16px;
+    gap:11px;
+    background:
+      radial-gradient(ellipse at 18% 20%,rgba(126,142,122,.18),transparent 45%),
+      radial-gradient(ellipse at 80% 75%,rgba(100,113,104,.18),transparent 42%),
+      linear-gradient(150deg,#42443b,#303a34 55%,#4a3b35);
+  }
+  .message{max-width:86%;font-size:15px;padding:9px 11px 7px}
+  .message img,.message video{max-height:62dvh;border-radius:12px}
+  .composer{
+    min-height:82px;
+    padding:9px 10px calc(9px + env(safe-area-inset-bottom));
+    gap:6px;
+  }
+  .composer input[type=text]{min-height:50px;padding:13px 16px;font-size:16px}
+  .composer-icon{width:36px;height:42px;flex:0 0 36px}
+  .send-button{width:46px;height:46px;flex:0 0 46px}
+  .chat-head .mobile-back{width:34px;flex:0 0 30px}
+}
