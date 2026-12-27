@@ -589,9 +589,12 @@ function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fe
   async function loadStatuses(){
     if(!state.user)return;
     ui.statusList.replaceChildren();
+    const {data:hiddenRows,error:hiddenError}=await db.from("unic_hidden_status_users").select("hidden_user_id").eq("hidden_by",state.user.id);
+    if(hiddenError){ui.statusList.textContent="Unable to load hidden status settings: "+hiddenError.message;return;}
+    const hiddenUsers=new Set((hiddenRows||[]).map(row=>row.hidden_user_id));
     const {data:statuses,error}=await db.from("unic_status_updates").select("id,user_id,status_type,text_content,media_path,background_color,created_at,expires_at").gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(100);
     if(error){ui.statusList.textContent="Unable to load updates: "+error.message;return;}
-    const rows=statuses||[];
+    const rows=(statuses||[]).filter(status=>status.user_id===state.user.id||!hiddenUsers.has(status.user_id));
     const ids=[...new Set(rows.map(s=>s.user_id))];
     const [{data:profiles},{data:views}]=await Promise.all([
       ids.length?db.from("unic_profiles").select("id,display_name,username,avatar_path").in("id",ids):Promise.resolve({data:[]}),
@@ -718,6 +721,90 @@ function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fe
     else viewRows.forEach(view=>addPerson(list,view.viewer_id,view.viewed_at));
     if(!likeRows.length){const empty=document.createElement("small");empty.className="status-viewers-empty";empty.textContent="No likes yet";likeList.append(empty);}
     else likeRows.forEach(like=>addPerson(likeList,like.liker_id,like.created_at));
+  }
+  function closeStatusOptionsMenu(){
+    document.getElementById("statusViewerOptionsMenu")?.remove();
+  }
+  function openStatusOptionsMenu(){
+    closeStatusOptionsMenu();
+    const item=state.activeStatuses[state.activeStatusIndex];
+    if(!item)return;
+    const menu=document.createElement("div");
+    menu.id="statusViewerOptionsMenu";
+    menu.className="status-viewer-options-menu";
+    const addOption=(label,action,danger=false)=>{
+      const button=document.createElement("button");
+      button.type="button";button.textContent=label;
+      if(danger)button.classList.add("danger");
+      button.addEventListener("click",async()=>{closeStatusOptionsMenu();await action();});
+      menu.append(button);
+    };
+    if(item.user_id!==state.user.id){
+      addOption("Hide statuses",hideCurrentStatusUser);
+    }else{
+      addOption("Delete status",deleteCurrentStatus,true);
+    }
+    addOption("Hidden statuses",openHiddenStatusesManager);
+    document.body.append(menu);
+    const rect=$("statusViewerMore").getBoundingClientRect();
+    menu.style.top=Math.min(window.innerHeight-12,rect.bottom+6)+"px";
+    menu.style.right=Math.max(12,window.innerWidth-rect.right)+"px";
+    const outside=e=>{if(!menu.contains(e.target)&&e.target!==$("statusViewerMore")){closeStatusOptionsMenu();document.removeEventListener("pointerdown",outside,true);}};
+    setTimeout(()=>document.addEventListener("pointerdown",outside,true),0);
+  }
+  async function hideCurrentStatusUser(){
+    const item=state.activeStatuses[state.activeStatusIndex];
+    if(!item||item.user_id===state.user.id)return;
+    if(!window.confirm("Hide all current and future statuses from this person until you unhide them?"))return;
+    try{
+      const {error}=await db.from("unic_hidden_status_users").insert({hidden_by:state.user.id,hidden_user_id:item.user_id});
+      if(error&&error.code!=="23505")throw error;
+      closeStatusViewer();
+      await loadStatuses();
+      toast("This person's statuses are now hidden.");
+    }catch(error){
+      console.error("Hide status user failed:",error);
+      toast("Could not hide statuses: "+errorText(error));
+    }
+  }
+  async function openHiddenStatusesManager(){
+    try{
+      const {data,error}=await db.from("unic_hidden_status_users").select("hidden_user_id,created_at").eq("hidden_by",state.user.id).order("created_at",{ascending:false});
+      if(error)throw error;
+      const overlay=document.createElement("div");
+      overlay.className="status-hidden-manager";
+      const panel=document.createElement("section");
+      panel.className="status-hidden-panel";
+      const header=document.createElement("header");
+      const heading=document.createElement("strong");heading.textContent="Hidden statuses";
+      const close=document.createElement("button");close.type="button";close.textContent="✕";close.setAttribute("aria-label","Close");
+      close.addEventListener("click",()=>overlay.remove());
+      header.append(heading,close);panel.append(header);
+      const list=document.createElement("div");list.className="status-hidden-list";panel.append(list);
+      overlay.append(panel);
+      overlay.addEventListener("click",e=>{if(e.target===overlay)overlay.remove();});
+      document.body.append(overlay);
+      if(!data?.length){const empty=document.createElement("p");empty.textContent="You have not hidden anyone's statuses.";list.append(empty);return;}
+      for(const entry of data){
+        const {data:profile}=await db.from("unic_profiles").select("display_name,username,avatar_path").eq("id",entry.hidden_user_id).maybeSingle();
+        const row=document.createElement("div");row.className="status-hidden-row";
+        const name=document.createElement("span");name.textContent=profile?.display_name||profile?.username||"u n i chat member";
+        const unhide=document.createElement("button");unhide.type="button";unhide.textContent="Unhide";
+        unhide.addEventListener("click",async()=>{
+          unhide.disabled=true;
+          try{
+            const {error:removeError}=await db.from("unic_hidden_status_users").delete().eq("hidden_by",state.user.id).eq("hidden_user_id",entry.hidden_user_id);
+            if(removeError)throw removeError;
+            row.remove();await loadStatuses();toast("Statuses are visible again.");
+            if(!list.children.length){const empty=document.createElement("p");empty.textContent="You have not hidden anyone's statuses.";list.append(empty);}
+          }catch(err){unhide.disabled=false;toast("Could not unhide statuses: "+errorText(err));}
+        });
+        row.append(name,unhide);list.append(row);
+      }
+    }catch(error){
+      console.error("Hidden statuses could not be loaded:",error);
+      toast("Could not open hidden statuses: "+errorText(error));
+    }
   }
   async function deleteCurrentStatus(){
     const item=state.activeStatuses[state.activeStatusIndex];
@@ -857,6 +944,7 @@ function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fe
     state.activeStatusIndex=next;await renderStatus();
   }
   function closeStatusViewer(){
+    closeStatusOptionsMenu();
     clearTimeout(state.statusTimer);state.statusTimer=null;statusRemaining=0;statusHoldActive=false;clearTimeout(statusHoldTimer);$("statusViewer").classList.remove("status-paused");
     $("statusViewerContent").querySelectorAll("video,audio").forEach(media=>media.pause());
     $("statusViewer").classList.add("hidden");$("statusViewerContent").replaceChildren();
@@ -1179,7 +1267,7 @@ function openForwardModal(message){
     $("statusShareBtn").addEventListener("click",shareCurrentStatus);
 
         $("statusMediaInput").addEventListener("change",e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith("image/")&&!file.type.startsWith("video/")){toast("Choose a photo or video.");return;}if(file.size>50*1024*1024){toast("Media must be smaller than 50 MB.");return;}state.selectedFile=file;if(state.previewUrl)URL.revokeObjectURL(state.previewUrl);state.previewUrl=URL.createObjectURL(file);const box=$("statusMediaPreview");box.replaceChildren();const el=document.createElement(file.type.startsWith("video/")?"video":"img");el.src=state.previewUrl;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;}else el.alt="Status preview";box.append(el);$("statusChoiceView").classList.add("hidden");$("mediaStatusEditor").classList.remove("hidden");});$("postTextStatus").addEventListener("click",postTextStatus);$("postMediaStatus").addEventListener("click",postMediaStatus);document.querySelectorAll("[data-color]").forEach(btn=>btn.addEventListener("click",()=>{state.statusColor=btn.dataset.color;$("textStatusEditor").style.background=state.statusColor;$("textStatusEditor").style.color="#fff";}));
-    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("statusViewer").classList.contains("hidden"))closeStatusViewer();});$("statusLikeBtn").addEventListener("click",toggleStatusLike);$("statusViewerBack").addEventListener("click",closeStatusViewer);$("statusViewerMore").addEventListener("click",()=>{const item=state.activeStatuses[state.activeStatusIndex];if(item?.user_id===state.user.id)deleteCurrentStatus();else toast("You can only delete your own status.");});$("statusViewerContent").addEventListener("pointerdown",e=>{
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("statusViewer").classList.contains("hidden"))closeStatusViewer();});$("statusLikeBtn").addEventListener("click",toggleStatusLike);$("statusViewerBack").addEventListener("click",closeStatusViewer);$("statusViewerMore").addEventListener("click",e=>{e.stopPropagation();openStatusOptionsMenu();});$("statusViewerContent").addEventListener("pointerdown",e=>{
       if(e.target.closest("button")||e.target.closest("video,audio"))return;
       statusHoldTimer=setTimeout(()=>{pauseStatusPlayback();},220);
     });
