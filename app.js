@@ -104,7 +104,7 @@ if(profile.isGroup){presence.textContent=(profile.memberCount||conversation?.mem
 detail.append(presence);if(conversation?.lastMessage){const preview=document.createElement("small");preview.className="person-preview";preview.textContent=(conversation.lastMessage.sender_id===state.user.id?"You: ":"")||(conversation.lastMessage.body||"Message");preview.textContent=(conversation.lastMessage.sender_id===state.user.id?"You: ":"")+(conversation.lastMessage.body||({voice:"Voice message",image:"Photo",video:"Video"}[conversation.lastMessage.message_type]||"Attachment"));detail.append(preview);}row.append(detail);const action=document.createElement("span");action.className="person-message-btn";action.textContent=conversation?"Open":"Message";row.append(action);row.addEventListener("click",()=>conversation?openConversation(conversation.conversationId,profile):startConversation(profile.id));return row;}
   function renderPeople(){const query=$("peopleSearch").value.trim().toLowerCase();ui.people.replaceChildren();const conversations=state.conversations.filter(c=>`${c.profile.display_name||""} ${c.profile.username||""}`.toLowerCase().includes(query));const used=new Set();conversations.forEach(c=>{ui.people.append(personCard(c.profile,c));used.add(c.profile.id);});const heading=document.createElement("div");heading.className="list-label";heading.textContent="DISCOVER PEOPLE";ui.people.append(heading);const people=state.people.filter(p=>!used.has(p.id)&&`${p.display_name||""} ${p.username||""}`.toLowerCase().includes(query));$("peopleCount").textContent=`${people.length} people`;if(!people.length&&!conversations.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent=query?"No people matched your search.":"No other members found yet.";ui.people.append(empty);}people.forEach(p=>ui.people.append(personCard(p,null)));}
   async function startConversation(otherId){try{const {data,error}=await db.rpc("start_unic_direct_conversation",{p_other_user_id:otherId});if(error)throw error;if(!data)throw new Error("No conversation was returned.");await loadConversations();const profile=state.people.find(p=>p.id===otherId)||await fetchProfile(otherId);await openConversation(data,profile);}catch(e){toast("Could not start conversation: "+errorText(e));}}
-  async function openConversation(id,profile){state.conversation=id;state.partner=profile||await fetchProfileFromConversation(id);state.conversationType=state.partner?.isGroup?"group":"direct";state.loaded.clear();if(state.messageChannel)await db.removeChannel(state.messageChannel);$("chatEmptyState").classList.add("hidden");$("chatActive").classList.remove("hidden");$("chatPanel").classList.add("mobile-open");$("partnerName").textContent=state.partner?.display_name||"Private conversation";$("connectionStatus").textContent=state.conversationType==="group"?"Group conversation · "+(state.partner.memberCount||"multiple")+" members":"Private conversation";setPartnerAvatar(state.partner?.avatar_path);$("partnerAvatarFallback").textContent=(state.partner?.display_name||"U").slice(0,1).toUpperCase();$("audioCallMenuItem").classList.toggle("hidden",state.conversationType==="group");$("videoCallMenuItem").classList.toggle("hidden",state.conversationType==="group");setComposerEnabled(false);ui.messages.replaceChildren();const loading=document.createElement("div");loading.className="system-message";loading.textContent="Loading messages…";ui.messages.append(loading);await loadMessages();setComposerEnabled(true);if(navigator.onLine)subscribeMessages(id);$("messageInput").focus();renderPeople();}
+  async function openConversation(id,profile){state.conversation=id;loadChatWallpaper();state.partner=profile||await fetchProfileFromConversation(id);state.conversationType=state.partner?.isGroup?"group":"direct";state.loaded.clear();if(state.messageChannel)await db.removeChannel(state.messageChannel);$("chatEmptyState").classList.add("hidden");$("chatActive").classList.remove("hidden");$("chatPanel").classList.add("mobile-open");$("partnerName").textContent=state.partner?.display_name||"Private conversation";$("connectionStatus").textContent=state.conversationType==="group"?"Group conversation · "+(state.partner.memberCount||"multiple")+" members":"Private conversation";setPartnerAvatar(state.partner?.avatar_path);$("partnerAvatarFallback").textContent=(state.partner?.display_name||"U").slice(0,1).toUpperCase();$("audioCallMenuItem").classList.toggle("hidden",state.conversationType==="group");$("videoCallMenuItem").classList.toggle("hidden",state.conversationType==="group");setComposerEnabled(false);ui.messages.replaceChildren();const loading=document.createElement("div");loading.className="system-message";loading.textContent="Loading messages…";ui.messages.append(loading);await loadMessages();setComposerEnabled(true);if(navigator.onLine)subscribeMessages(id);$("messageInput").focus();renderPeople();}
   async function fetchProfileFromConversation(id){const {data:members}=await db.from("unic_conversation_members").select("user_id").eq("conversation_id",id);const other=members?.find(m=>m.user_id!==state.user.id);return other?fetchProfile(other.user_id):null;}
   async function loadMessages(){const {data,error}=await db.from("unic_messages").select("*").eq("conversation_id",state.conversation).eq("deleted_for_everyone",false).order("created_at",{ascending:true});if(error){const cached=await loadOfflineMessages(state.conversation).catch(()=>[]);ui.messages.replaceChildren();if(!cached.length){renderSystem("Offline · no saved messages for this chat yet.");return;}for(const m of cached)await renderMessage(m);renderSystem("Offline mode · saved messages");scrollBottom();return;}const {data:hidden}=await db.from("unic_message_user_hides").select("message_id").eq("user_id",state.user.id);const hiddenIds=new Set((hidden||[]).map(x=>x.message_id));const visible=(data||[]).filter(m=>!hiddenIds.has(m.id));const incoming=visible.filter(m=>m.sender_id!==state.user.id);if(incoming.length){const receipts=incoming.map(m=>({message_id:m.id,user_id:state.user.id,delivered_at:new Date().toISOString(),read_at:new Date().toISOString()}));const {error:receiptError}=await db.from("unic_message_receipts").upsert(receipts,{onConflict:"message_id,user_id",ignoreDuplicates:true});if(receiptError)console.warn("Read receipts could not be saved:",receiptError);}const sentIds=visible.filter(m=>m.sender_id===state.user.id).map(m=>m.id);state.receipts=new Map();if(sentIds.length){const {data:rr}=await db.from("unic_message_receipts").select("message_id,delivered_at,read_at").in("message_id",sentIds);for(const row of rr||[]){const cur=state.receipts.get(row.message_id)||{deliveredCount:0,readCount:0};if(row.delivered_at)cur.deliveredCount++;if(row.read_at)cur.readCount++;state.receipts.set(row.message_id,cur);}}ui.messages.replaceChildren();state.loaded.clear();if(!visible.length)renderSystem("Your conversation starts here.");for(const m of visible)await renderMessage(m);saveOfflineMessages(visible).catch(()=>{});scrollBottom();}
   function renderSystem(text){const el=document.createElement("div");el.className="system-message";el.textContent=text;ui.messages.append(el);}
@@ -1027,7 +1027,7 @@ function openForwardModal(message){
     const database=await openWallpaperDB();
     await new Promise((resolve,reject)=>{
       const tx=database.transaction("wallpapers","readwrite");
-      tx.objectStore("wallpapers").put(file,"global");
+      tx.objectStore("wallpapers").put(file,state.conversation||"global");
       tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
     });
     database.close();applyChatWallpaper(file);
@@ -1042,7 +1042,7 @@ function openForwardModal(message){
     try{
       const database=await openWallpaperDB();
       const blob=await new Promise((resolve,reject)=>{
-        const request=database.transaction("wallpapers","readonly").objectStore("wallpapers").get("global");
+        const request=database.transaction("wallpapers","readonly").objectStore("wallpapers").get(state.conversation||"global");
         request.onsuccess=()=>resolve(request.result||null);request.onerror=()=>reject(request.error);
       });
       database.close();
@@ -1054,7 +1054,7 @@ function openForwardModal(message){
     const database=await openWallpaperDB();
     await new Promise((resolve,reject)=>{
       const tx=database.transaction("wallpapers","readwrite");
-      tx.objectStore("wallpapers").delete("global");
+      tx.objectStore("wallpapers").delete(state.conversation||"global");
       tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
     });
     database.close();
@@ -1066,6 +1066,7 @@ function openForwardModal(message){
   function bindEvents(){
      window.addEventListener("online",updateNetworkStatus);window.addEventListener("offline",updateNetworkStatus);updateNetworkStatus();
      $("chatWallpaperBtn").addEventListener("click",()=>{$("chatWallpaperInput").click();});
+     $("chatWallpaperBtn").addEventListener("dblclick",async()=>{try{await clearChatWallpaper();toast("This chat background was reset.");}catch(error){toast("Could not reset background: "+errorText(error));}});
      $("chatWallpaperInput").addEventListener("change",async e=>{
        const file=e.target.files?.[0];e.target.value="";
        if(!file)return;
@@ -1077,7 +1078,6 @@ function openForwardModal(message){
        try{await clearChatWallpaper();toast("Chat background reset.");}
        catch(error){toast("Could not reset background: "+errorText(error));}
      });
-     loadChatWallpaper();
      $("cancelReplyBtn").addEventListener("click", cancelReply);
     $("createGroupBtn").addEventListener("click",openGroupModal);
     $("closeForwardModal").addEventListener("click",()=>$("forwardModal").classList.add("hidden"));
