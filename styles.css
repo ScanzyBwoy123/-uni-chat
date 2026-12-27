@@ -660,3 +660,15 @@
 .status-hidden-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #edf0ee}
 .status-hidden-row>span{font-size:14px;font-weight:600;overflow-wrap:anywhere}
 .status-hidden-row>button{border:0;border-radius:9px;background:#e8f5ee;color:#087f5b;font-weight:700;padding:9px 13px}
+
+/* WhatsApp-style inline voice message composer */
+.voice-composer-panel{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:48px;padding:5px 10px;border:1px solid #dfe8e2;border-radius:26px;background:#f5f8f6;color:#263b31}
+.voice-composer-panel.hidden{display:none!important}
+.voice-composer-action{width:30px;height:30px;flex:0 0 30px;border:0;border-radius:50%;background:#e7eee9;color:#53645a;font-size:21px;line-height:1;display:grid;place-items:center}
+.voice-stop-action{background:#dff2e7;color:#087f5b;font-size:13px}
+.voice-recording-dot{width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#e34f4f;animation:voicePulse 1s infinite}
+.voice-record-timer{font-size:14px;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.voice-draft-preview{min-width:0;width:100%;height:34px;flex:1}
+@keyframes voicePulse{50%{opacity:.35;transform:scale(.85)}}
+.composer .voice-composer-panel~.send-button{flex:0 0 46px}
+@media(max-width:650px){.voice-composer-panel{gap:7px;padding:4px 7px;min-height:46px}.voice-draft-preview{min-width:0}}
