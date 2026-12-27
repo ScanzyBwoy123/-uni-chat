@@ -117,6 +117,7 @@
           <div class="chat-avatar-wrap"><img id="partnerAvatar" class="chat-avatar hidden" alt=""><div id="partnerAvatarFallback" class="chat-avatar fallback">U</div></div>
           <div class="chat-person"><strong id="partnerName">Conversation</strong><small id="connectionStatus">Connecting…</small></div>
           <div class="chat-head-actions">
+            <button id="groupSettingsBtn" class="icon-button hidden" type="button" title="Group settings" aria-label="Group settings">⚙</button>
             <button id="chatWallpaperBtn" class="icon-button" type="button" title="Choose a background image; double-tap to reset" aria-label="Choose chat background image; double-tap to reset">▧</button>
             <input id="chatWallpaperInput" type="file" accept="image/*" hidden>
             <button id="enableNotificationsBtn" class="icon-button" type="button" title="Enable notifications" aria-label="Enable notifications"><svg><use href="#i-bell"/></svg></button>
@@ -216,6 +217,15 @@
       <header class="modal-header"><h2 id="forwardModalTitle">Forward message</h2><button class="icon-button" id="closeForwardModal" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button></header>
       <p class="muted small">Choose a conversation to send a copy.</p>
       <div id="forwardConversationList" class="forward-conversation-list"></div>
+    </div>
+  </div>
+  <div id="groupSettingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="groupSettingsTitle">
+    <div class="modal-card group-settings-card">
+      <header class="modal-header"><h2 id="groupSettingsTitle">Group settings</h2><button class="icon-button" id="closeGroupSettings" type="button" aria-label="Close">×</button></header>
+      <div class="group-settings-info"><label for="groupSettingsName">Group name</label><input id="groupSettingsName" maxlength="60"><label for="groupSettingsDescription">Group description</label><textarea id="groupSettingsDescription" maxlength="500" rows="3" placeholder="Add a group description"></textarea><button id="saveGroupInfoBtn" class="primary-btn compact-btn" type="button">Save group info</button></div>
+      <div class="group-settings-section"><div class="group-member-heading"><strong>Participants</strong><small id="groupSettingsCount"></small></div><div id="groupSettingsMembers" class="group-settings-members"></div></div>
+      <div id="groupAddMembersPanel" class="group-settings-section hidden"><strong>Add participants</strong><input id="groupAddSearch" type="search" placeholder="Search people"><div id="groupAddChoices" class="group-member-list"></div><button id="groupAddMembersBtn" class="primary-btn compact-btn" type="button">Add selected people</button></div>
+      <div class="group-settings-footer"><button id="leaveGroupBtn" class="danger-btn" type="button">Exit group</button></div><p class="muted small" id="groupSettingsHint"></p>
     </div>
   </div>
   <div id="groupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="groupModalTitle">
