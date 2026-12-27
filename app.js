@@ -740,8 +740,27 @@ function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fe
       button.disabled=false;
     }
   }
+  let statusHoldTimer=null,statusHoldActive=false,statusRemaining=0,statusTimerStartedAt=0;
+  function pauseStatusPlayback(){
+    if($("statusViewer").classList.contains("hidden"))return;
+    statusHoldActive=true;
+    if(state.statusTimer){clearTimeout(state.statusTimer);state.statusTimer=null;statusRemaining=Math.max(0,statusRemaining-(Date.now()-statusTimerStartedAt));}
+    $("statusViewerContent").querySelectorAll("video,audio").forEach(media=>media.pause());
+    $("statusViewer").classList.add("status-paused");
+  }
+  function resumeStatusPlayback(){
+    if(!statusHoldActive)return;
+    statusHoldActive=false;$("statusViewer").classList.remove("status-paused");
+    $("statusViewerContent").querySelectorAll("video,audio").forEach(media=>{
+      if(media.tagName==="VIDEO"||media.closest(".status-audio-card")?.querySelector(".status-audio-play")?.textContent==="Ⅱ")media.play().catch(()=>{});
+    });
+    if(statusRemaining>0){statusTimerStartedAt=Date.now();state.statusTimer=setTimeout(()=>advanceStatus(1),statusRemaining);
+      const fill=$("statusViewerProgress").children[state.activeStatusIndex]?.querySelector("i");
+      if(fill){fill.style.transition="width "+statusRemaining+"ms linear";fill.style.width="100%";}
+    }
+  }
   async function renderStatus(){
-    clearTimeout(state.statusTimer);
+    clearTimeout(state.statusTimer);statusRemaining=0;statusHoldActive=false;$("statusViewer").classList.remove("status-paused");
     const item=state.activeStatuses[state.activeStatusIndex];if(!item)return;
     const content=$("statusViewerContent");content.replaceChildren();
     content.style.background=item.status_type==="text"?(item.background_color||"#087f5b"):"#111";$("statusViewer").dataset.statusType=item.status_type;
@@ -801,19 +820,19 @@ function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fe
     if(duration){
       const fill=progress.children[state.activeStatusIndex]?.querySelector("i");
       requestAnimationFrame(()=>{if(fill){fill.style.transition="width "+duration+"ms linear";fill.style.width="100%";}});
-      state.statusTimer=setTimeout(()=>advanceStatus(1),duration);
+      statusRemaining=duration;statusTimerStartedAt=Date.now();state.statusTimer=setTimeout(()=>advanceStatus(1),duration);
     }
   }
   function formatAudioTime(seconds){if(!Number.isFinite(seconds))return "0:00";const n=Math.floor(seconds);return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");}
   async function advanceStatus(direction){
-    clearTimeout(state.statusTimer);
+    clearTimeout(state.statusTimer);statusRemaining=0;
     const next=state.activeStatusIndex+direction;
     if(next<0){closeStatusViewer();return;}
     if(next>=state.activeStatuses.length){closeStatusViewer();return;}
     state.activeStatusIndex=next;await renderStatus();
   }
   function closeStatusViewer(){
-    clearTimeout(state.statusTimer);state.statusTimer=null;
+    clearTimeout(state.statusTimer);state.statusTimer=null;statusRemaining=0;statusHoldActive=false;clearTimeout(statusHoldTimer);$("statusViewer").classList.remove("status-paused");
     $("statusViewerContent").querySelectorAll("video,audio").forEach(media=>media.pause());
     $("statusViewer").classList.add("hidden");$("statusViewerContent").replaceChildren();
     $("statusViewerViews").classList.remove("expanded");
@@ -1135,7 +1154,15 @@ function openForwardModal(message){
     $("statusShareBtn").addEventListener("click",shareCurrentStatus);
 
         $("statusMediaInput").addEventListener("change",e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith("image/")&&!file.type.startsWith("video/")){toast("Choose a photo or video.");return;}if(file.size>50*1024*1024){toast("Media must be smaller than 50 MB.");return;}state.selectedFile=file;if(state.previewUrl)URL.revokeObjectURL(state.previewUrl);state.previewUrl=URL.createObjectURL(file);const box=$("statusMediaPreview");box.replaceChildren();const el=document.createElement(file.type.startsWith("video/")?"video":"img");el.src=state.previewUrl;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;}else el.alt="Status preview";box.append(el);$("statusChoiceView").classList.add("hidden");$("mediaStatusEditor").classList.remove("hidden");});$("postTextStatus").addEventListener("click",postTextStatus);$("postMediaStatus").addEventListener("click",postMediaStatus);document.querySelectorAll("[data-color]").forEach(btn=>btn.addEventListener("click",()=>{state.statusColor=btn.dataset.color;$("textStatusEditor").style.background=state.statusColor;$("textStatusEditor").style.color="#fff";}));
-    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("statusViewer").classList.contains("hidden"))closeStatusViewer();});$("statusLikeBtn").addEventListener("click",toggleStatusLike);$("statusViewerBack").addEventListener("click",closeStatusViewer);$("statusViewerMore").addEventListener("click",()=>toast("Status options"));$("statusViewerContent").addEventListener("click",e=>{if(e.target.closest("video"))return;if(Date.now()-statusSwipeAt<500)return;const rect=$("statusViewerContent").getBoundingClientRect();advanceStatus(e.clientX>rect.left+rect.width/2?1:-1);});
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("statusViewer").classList.contains("hidden"))closeStatusViewer();});$("statusLikeBtn").addEventListener("click",toggleStatusLike);$("statusViewerBack").addEventListener("click",closeStatusViewer);$("statusViewerMore").addEventListener("click",()=>toast("Status options"));$("statusViewerContent").addEventListener("pointerdown",e=>{
+      if(e.target.closest("button")||e.target.closest("video,audio"))return;
+      statusHoldTimer=setTimeout(()=>{pauseStatusPlayback();},220);
+    });
+    const releaseStatusHold=()=>{clearTimeout(statusHoldTimer);statusHoldTimer=null;if(statusHoldActive){resumeStatusPlayback();statusSwipeAt=Date.now();}};
+    $("statusViewerContent").addEventListener("pointerup",releaseStatusHold);
+    $("statusViewerContent").addEventListener("pointercancel",releaseStatusHold);
+    $("statusViewerContent").addEventListener("pointerleave",releaseStatusHold);
+    $("statusViewerContent").addEventListener("click",e=>{if(e.target.closest("video"))return;if(Date.now()-statusSwipeAt<500)return;const rect=$("statusViewerContent").getBoundingClientRect();advanceStatus(e.clientX>rect.left+rect.width/2?1:-1);});
     let statusTouchX=0,statusTouchY=0,statusSwipeAt=0;$("statusViewerContent").addEventListener("touchstart",e=>{statusTouchX=e.touches[0].clientX;statusTouchY=e.touches[0].clientY;},{passive:true});$("statusViewerContent").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-statusTouchX,dy=e.changedTouches[0].clientY-statusTouchY;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)){statusSwipeAt=Date.now();advanceStatus(dx<0?1:-1);}},{passive:true});
     $("saveProfileBtn").addEventListener("click",saveProfile);document.querySelectorAll(".close-modal").forEach(b=>b.addEventListener("click",()=>b.closest(".modal-backdrop").classList.add("hidden")));$("profileModal").addEventListener("click",e=>{if(e.target===$("profileModal"))$("profileModal").classList.add("hidden");});
      ui.voice.addEventListener("click", startVoiceRecording);
