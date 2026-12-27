@@ -719,6 +719,31 @@ function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fe
     if(!likeRows.length){const empty=document.createElement("small");empty.className="status-viewers-empty";empty.textContent="No likes yet";likeList.append(empty);}
     else likeRows.forEach(like=>addPerson(likeList,like.liker_id,like.created_at));
   }
+  async function deleteCurrentStatus(){
+    const item=state.activeStatuses[state.activeStatusIndex];
+    if(!item||item.user_id!==state.user.id){toast("You can only delete your own status.");return;}
+    if(!window.confirm("Delete this status? This cannot be undone."))return;
+    const button=$("statusViewerMore");button.disabled=true;
+    try{
+      const {data,error}=await db.from("unic_status_updates").delete().eq("id",item.id).eq("user_id",state.user.id).select("id,media_path").maybeSingle();
+      if(error)throw error;
+      if(!data)throw new Error("Status was not deleted. Check your connection and try again.");
+      if(data.media_path){
+        const {error:storageError}=await db.storage.from("unic-status-media").remove([data.media_path]);
+        if(storageError)console.warn("Deleted status media cleanup failed:",storageError);
+      }
+      state.activeStatuses.splice(state.activeStatusIndex,1);
+      await loadStatuses();
+      if(state.activeStatuses.length){
+        state.activeStatusIndex=Math.min(state.activeStatusIndex,state.activeStatuses.length-1);
+        await renderStatus();
+      }else closeStatusViewer();
+      toast("Your status was deleted.");
+    }catch(error){
+      console.error("Status deletion failed:",error);
+      toast("Could not delete status: "+errorText(error));
+    }finally{button.disabled=false;}
+  }
   async function toggleStatusLike(){
     const item=state.activeStatuses[state.activeStatusIndex],button=$("statusLikeBtn");
     if(!item||item.user_id===state.user.id||button.disabled)return;
@@ -1154,7 +1179,7 @@ function openForwardModal(message){
     $("statusShareBtn").addEventListener("click",shareCurrentStatus);
 
         $("statusMediaInput").addEventListener("change",e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith("image/")&&!file.type.startsWith("video/")){toast("Choose a photo or video.");return;}if(file.size>50*1024*1024){toast("Media must be smaller than 50 MB.");return;}state.selectedFile=file;if(state.previewUrl)URL.revokeObjectURL(state.previewUrl);state.previewUrl=URL.createObjectURL(file);const box=$("statusMediaPreview");box.replaceChildren();const el=document.createElement(file.type.startsWith("video/")?"video":"img");el.src=state.previewUrl;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;}else el.alt="Status preview";box.append(el);$("statusChoiceView").classList.add("hidden");$("mediaStatusEditor").classList.remove("hidden");});$("postTextStatus").addEventListener("click",postTextStatus);$("postMediaStatus").addEventListener("click",postMediaStatus);document.querySelectorAll("[data-color]").forEach(btn=>btn.addEventListener("click",()=>{state.statusColor=btn.dataset.color;$("textStatusEditor").style.background=state.statusColor;$("textStatusEditor").style.color="#fff";}));
-    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("statusViewer").classList.contains("hidden"))closeStatusViewer();});$("statusLikeBtn").addEventListener("click",toggleStatusLike);$("statusViewerBack").addEventListener("click",closeStatusViewer);$("statusViewerMore").addEventListener("click",()=>toast("Status options"));$("statusViewerContent").addEventListener("pointerdown",e=>{
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("statusViewer").classList.contains("hidden"))closeStatusViewer();});$("statusLikeBtn").addEventListener("click",toggleStatusLike);$("statusViewerBack").addEventListener("click",closeStatusViewer);$("statusViewerMore").addEventListener("click",()=>{const item=state.activeStatuses[state.activeStatusIndex];if(item?.user_id===state.user.id)deleteCurrentStatus();else toast("You can only delete your own status.");});$("statusViewerContent").addEventListener("pointerdown",e=>{
       if(e.target.closest("button")||e.target.closest("video,audio"))return;
       statusHoldTimer=setTimeout(()=>{pauseStatusPlayback();},220);
     });
