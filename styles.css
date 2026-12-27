@@ -672,3 +672,5 @@
 @keyframes voicePulse{50%{opacity:.35;transform:scale(.85)}}
 .composer .voice-composer-panel~.send-button{flex:0 0 46px}
 @media(max-width:650px){.voice-composer-panel{gap:7px;padding:4px 7px;min-height:46px}.voice-draft-preview{min-width:0}}
+
+.status-hide-btn{border:1px solid #e1e8e3;background:#fff;color:#52645a;border-radius:20px;padding:8px 15px;font-weight:650;font-size:13px;cursor:pointer}.status-hide-btn:active{background:#edf5ef}.status-hide-btn.hidden{display:none!important}
