@@ -615,3 +615,28 @@
   .send-button{width:46px;height:46px;flex:0 0 46px}
   .chat-head .mobile-back{width:34px;flex:0 0 30px}
 }
+
+
+/* User-selected conversation wallpaper */
+.messages.has-wallpaper{
+  background-image:
+    linear-gradient(rgba(20,27,23,.48),rgba(20,27,23,.48)),
+    var(--chat-wallpaper-image);
+  background-size:cover;
+  background-position:center;
+  background-repeat:no-repeat;
+  background-attachment:local;
+}
+#chatWallpaperBtn{
+  display:grid;
+  place-items:center;
+  font-size:25px;
+  line-height:1;
+  color:#e9f2ec;
+  opacity:.92;
+}
+#chatWallpaperInput{display:none}
+@media(max-width:650px){
+  .messages.has-wallpaper{background-attachment:scroll}
+  #chatWallpaperBtn{width:36px;height:40px;font-size:23px}
+}
