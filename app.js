@@ -684,6 +684,7 @@ function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fe
     list.replaceChildren();
     likeList.replaceChildren();
     likeButton.classList.toggle("hidden",item.user_id===state.user.id);
+    $("statusHideBtn").classList.toggle("hidden",item.user_id===state.user.id);
     likeButton.disabled=true;
     const [{data:likes,error:likesError},{data:views,error:viewsError}]=await Promise.all([
       db.from("unic_status_likes").select("liker_id,created_at").eq("status_id",item.id).order("created_at",{ascending:false}),
@@ -1287,6 +1288,7 @@ function openForwardModal(message){
     $("statusViewerContent").addEventListener("click",e=>{if(e.target.closest("video,button,audio,.status-audio-card"))return;if(Date.now()-statusSwipeAt<500)return;const rect=$("statusViewerContent").getBoundingClientRect();advanceStatus(e.clientX>rect.left+rect.width/2?1:-1);});
     let statusTouchX=0,statusTouchY=0,statusSwipeAt=0;$("statusViewerContent").addEventListener("touchstart",e=>{statusTouchX=e.touches[0].clientX;statusTouchY=e.touches[0].clientY;},{passive:true});$("statusViewerContent").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-statusTouchX,dy=e.changedTouches[0].clientY-statusTouchY;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)){statusSwipeAt=Date.now();advanceStatus(dx<0?1:-1);}},{passive:true});
     $("saveProfileBtn").addEventListener("click",saveProfile);document.querySelectorAll(".close-modal").forEach(b=>b.addEventListener("click",()=>b.closest(".modal-backdrop").classList.add("hidden")));$("profileModal").addEventListener("click",e=>{if(e.target===$("profileModal"))$("profileModal").classList.add("hidden");});
+     $("statusHideBtn").addEventListener("click",hideCurrentStatusUser);
      ui.voice.addEventListener("click", startVoiceRecording);$("stopVoiceRecording").addEventListener("click",stopVoiceRecording);$("cancelVoiceRecording").addEventListener("click",cancelVoiceRecording);
     ui.attach.addEventListener("click",()=>ui.media.click());ui.media.addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;try{const type=file.type.startsWith("video/")?"video":file.type.startsWith("image/")?"image":"file";await sendAttachment(file,type);}catch(err){toast(errorText(err));}finally{ui.media.value="";}});
   }
