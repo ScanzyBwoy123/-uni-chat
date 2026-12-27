@@ -142,6 +142,13 @@
           <input id="mediaInput" type="file" accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" hidden disabled>
           <input id="messageInput" type="text" maxlength="4000" placeholder="Write a message…" autocomplete="off" disabled>
           <button id="voiceRecordBtn" class="composer-icon" type="button" aria-label="Record voice message" disabled><svg><use href="#i-mic"/></svg></button>
+          <div id="voiceComposerPanel" class="voice-composer-panel hidden">
+            <button id="cancelVoiceRecording" class="voice-composer-action" type="button" aria-label="Discard voice recording">×</button>
+            <span class="voice-recording-dot"></span>
+            <span id="voiceRecordTimer" class="voice-record-timer">0:00</span>
+            <audio id="voiceDraftPreview" class="voice-draft-preview hidden" controls playsinline></audio>
+            <button id="stopVoiceRecording" class="voice-composer-action voice-stop-action" type="button" aria-label="Stop recording">■</button>
+          </div>
           <button id="sendBtn" class="send-button" type="submit" aria-label="Send message" disabled><svg><use href="#i-send"/></svg></button>
         </form>
         <div id="recordingStatus" class="recording-status hidden">Recording… tap microphone to finish</div>
