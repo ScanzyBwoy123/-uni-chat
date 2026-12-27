@@ -907,8 +907,11 @@ function isNetworkError(e){return !navigator.onLine||e instanceof TypeError||/fe
           const audio=document.createElement("audio");audio.src=data.signedUrl;audio.preload="metadata";
           audio.addEventListener("loadedmetadata",()=>{time.textContent=formatAudioTime(audio.duration);});
           audio.addEventListener("timeupdate",()=>{time.textContent=formatAudioTime(audio.currentTime);});
-          audio.addEventListener("ended",()=>advanceStatus(1),{once:true});
-          const toggleAudio=async()=>{if(audio.paused){try{await audio.play();play.textContent="Ⅱ";}catch(e){toast("Could not play this voice status.");}}else{audio.pause();play.textContent="▶";}};play.addEventListener("click",toggleAudio);card.addEventListener("click",e=>{if(e.target!==audio)toggleAudio();});
+          audio.addEventListener("ended",()=>{play.textContent="▶";advanceStatus(1);},{once:true});
+          audio.addEventListener("error",()=>{play.textContent="▶";toast("This voice status could not be loaded. Please try again.");},{once:true});
+          const toggleAudio=async()=>{if(audio.paused){try{await audio.play();play.textContent="Ⅱ";}catch(e){play.textContent="▶";toast("Could not play this voice status. Tap play to try again.");}}else{audio.pause();play.textContent="▶";}};
+          play.addEventListener("click",e=>{e.stopPropagation();toggleAudio();});
+          card.addEventListener("click",e=>{if(!e.target.closest("button"))toggleAudio();});
           card.append(ownerAvatar,play,waveform,time,audio);content.append(card);
         }else{
           const video=document.createElement("video");video.src=data.signedUrl;video.autoplay=true;video.playsInline=true;video.muted=false;video.controls=false;content.append(video);
@@ -1275,7 +1278,7 @@ function openForwardModal(message){
     $("statusViewerContent").addEventListener("pointerup",releaseStatusHold);
     $("statusViewerContent").addEventListener("pointercancel",releaseStatusHold);
     $("statusViewerContent").addEventListener("pointerleave",releaseStatusHold);
-    $("statusViewerContent").addEventListener("click",e=>{if(e.target.closest("video"))return;if(Date.now()-statusSwipeAt<500)return;const rect=$("statusViewerContent").getBoundingClientRect();advanceStatus(e.clientX>rect.left+rect.width/2?1:-1);});
+    $("statusViewerContent").addEventListener("click",e=>{if(e.target.closest("video,button,audio,.status-audio-card"))return;if(Date.now()-statusSwipeAt<500)return;const rect=$("statusViewerContent").getBoundingClientRect();advanceStatus(e.clientX>rect.left+rect.width/2?1:-1);});
     let statusTouchX=0,statusTouchY=0,statusSwipeAt=0;$("statusViewerContent").addEventListener("touchstart",e=>{statusTouchX=e.touches[0].clientX;statusTouchY=e.touches[0].clientY;},{passive:true});$("statusViewerContent").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-statusTouchX,dy=e.changedTouches[0].clientY-statusTouchY;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)){statusSwipeAt=Date.now();advanceStatus(dx<0?1:-1);}},{passive:true});
     $("saveProfileBtn").addEventListener("click",saveProfile);document.querySelectorAll(".close-modal").forEach(b=>b.addEventListener("click",()=>b.closest(".modal-backdrop").classList.add("hidden")));$("profileModal").addEventListener("click",e=>{if(e.target===$("profileModal"))$("profileModal").classList.add("hidden");});
      ui.voice.addEventListener("click", startVoiceRecording);
