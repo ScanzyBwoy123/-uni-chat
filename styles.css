@@ -644,3 +644,19 @@
 
 /* Pause the status progress animation without showing an on-screen indicator. */
 #statusViewer.status-paused #statusViewerProgress .status-progress-fill{transition:none!important}
+
+
+/* Status viewer options and persistent hidden-status management */
+.status-viewer-options-menu{position:fixed;z-index:1200;min-width:190px;padding:6px;background:#fff;color:#17211c;border:1px solid rgba(0,0,0,.12);border-radius:14px;box-shadow:0 12px 34px rgba(0,0,0,.24);display:flex;flex-direction:column;gap:2px}
+.status-viewer-options-menu button{border:0;background:transparent;color:inherit;text-align:left;padding:12px 14px;border-radius:9px;font:inherit;font-size:14px}
+.status-viewer-options-menu button:active{background:#eef3ef}
+.status-viewer-options-menu button.danger{color:#c62828}
+.status-hidden-manager{position:fixed;inset:0;z-index:1300;background:rgba(0,0,0,.58);display:grid;place-items:center;padding:20px}
+.status-hidden-panel{width:min(100%,420px);max-height:min(75vh,620px);overflow:auto;background:#fff;color:#17211c;border-radius:18px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.status-hidden-panel>header{display:flex;align-items:center;justify-content:space-between;font-size:17px;margin-bottom:14px}
+.status-hidden-panel>header button{border:0;background:#f0f3f1;border-radius:50%;width:34px;height:34px;font-size:17px}
+.status-hidden-list{display:flex;flex-direction:column;gap:10px}
+.status-hidden-list>p{color:#66736b;font-size:14px}
+.status-hidden-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #edf0ee}
+.status-hidden-row>span{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.status-hidden-row>button{border:0;border-radius:9px;background:#e8f5ee;color:#087f5b;font-weight:700;padding:9px 13px}
