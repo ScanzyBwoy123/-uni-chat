@@ -640,3 +640,19 @@
   .messages.has-wallpaper{background-attachment:scroll}
   #chatWallpaperBtn{width:36px;height:40px;font-size:23px}
 }
+
+
+/* Status viewer hold-to-pause feedback */
+#statusViewer.status-paused #statusViewerContent{filter:brightness(.92)}
+#statusViewer.status-paused #statusViewerProgress .status-progress-fill{transition:none!important}
+#statusViewer.status-paused #statusViewerContent::after{
+  content:"Ⅱ";
+  position:absolute;
+  left:50%;top:50%;
+  transform:translate(-50%,-50%);
+  display:grid;place-items:center;
+  width:54px;height:54px;border-radius:50%;
+  background:#101714a8;color:#fff;
+  font-size:23px;font-weight:700;
+  pointer-events:none;
+}
