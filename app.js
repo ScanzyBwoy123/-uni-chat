@@ -575,6 +575,30 @@ async function deleteMessageForEveryone(message) {
   async function loadOfflineMessages(cid){if(!state.user)return[];const d=await openOfflineDB();return new Promise((ok,no)=>{const t=d.transaction(["messages","outbox"],"readonly"),all=[];const a=t.objectStore("messages").getAll(),b=t.objectStore("outbox").getAll();a.onsuccess=()=>{for(const x of a.result||[])if(x.userId===state.user.id&&x.conversationId===cid)all.push(x.message);};b.onsuccess=()=>{for(const x of b.result||[])if(x.sender_id===state.user.id&&x.conversation_id===cid)all.push({...x,_offlinePending:true});};t.oncomplete=()=>{d.close();ok([...new Map(all.map(x=>[x.id,x])).values()].sort((x,y)=>new Date(x.created_at)-new Date(y.created_at)));};t.onerror=()=>{d.close();no(t.error);};});}
   async function queueOfflineMessage(m){const d=await openOfflineDB();return new Promise((ok,no)=>{const t=d.transaction("outbox","readwrite");t.objectStore("outbox").put(m);t.oncomplete=()=>{d.close();ok();};t.onerror=()=>{d.close();no(t.error);};});}
   async function removeQueuedMessage(id){const d=await openOfflineDB();return new Promise((ok,no)=>{const t=d.transaction("outbox","readwrite");t.objectStore("outbox").delete(id);t.oncomplete=()=>{d.close();ok();};t.onerror=()=>{d.close();no(t.error);};});}
+  async function clearOfflineUserData(userId){
+    if(!userId||!("indexedDB"in window))return;
+    const d=await openOfflineDB();
+    return new Promise((ok,no)=>{
+      const names=["messages","outbox","conversations","people","profiles"];
+      const t=d.transaction(names,"readwrite");
+      for(const name of names){
+        const store=t.objectStore(name),request=store.openCursor();
+        request.onsuccess=()=>{
+          const cursor=request.result;
+          if(!cursor)return;
+          const value=cursor.value||{};
+          const belongs=name==="outbox"
+            ? value.sender_id===userId
+            : value.userId===userId&&typeof value.cacheKey==="string"&&value.cacheKey.startsWith(userId+":");
+          if(belongs)cursor.delete();
+          cursor.continue();
+        };
+      }
+      t.oncomplete=()=>{d.close();ok();};
+      t.onerror=()=>{d.close();no(t.error);};
+      t.onabort=()=>{d.close();no(t.error||new Error("Offline cache cleanup was interrupted."));};
+    });
+  }
     async function cacheRows(storeName,rows,keyFn){if(!state.user||!("indexedDB"in window))return;const d=await openOfflineDB();return new Promise((ok,no)=>{const t=d.transaction(storeName,"readwrite"),s=t.objectStore(storeName);rows.forEach(row=>s.put({cacheKey:state.user.id+":"+keyFn(row),userId:state.user.id,value:row}));t.oncomplete=()=>{d.close();ok();};t.onerror=()=>{d.close();no(t.error);};});}
   async function readCachedRows(storeName){if(!state.user||!("indexedDB"in window))return[];const d=await openOfflineDB();return new Promise((ok,no)=>{const t=d.transaction(storeName,"readonly"),r=t.objectStore(storeName).getAll();r.onsuccess=()=>ok((r.result||[]).filter(x=>x.userId===state.user.id).map(x=>x.value));t.oncomplete=()=>d.close();t.onerror=()=>{d.close();no(t.error);};});}
   async function saveOfflineConversations(rows){return cacheRows("conversations",rows,x=>x.conversationId);}
@@ -1418,6 +1442,7 @@ async function loadInitialData(){
     // Tear down local UI and cached identity first, so sign-out works even offline.
     try{cleanupCall().catch(()=>{});}catch(e){}
     try{cleanChannels();}catch(e){}
+    try{await clearOfflineUserData(state.user?.id);}catch(e){console.warn("Offline user data cleanup:",e);}
     state.user=null;
     state.profile=null;
     state.conversation=null;
