@@ -1012,8 +1012,72 @@ function openForwardModal(message){
     }catch(error){toast("Could not create group: "+errorText(error));}
     finally{button.disabled=false;button.textContent="Create group";}
   }
+  let chatWallpaperObjectUrl=null;
+  function openWallpaperDB(){
+    return new Promise((resolve,reject)=>{
+      const request=indexedDB.open("uni-chat-preferences",1);
+      request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains("wallpapers"))request.result.createObjectStore("wallpapers");};
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error);
+    });
+  }
+  async function saveChatWallpaper(file){
+    if(!file||!file.type.startsWith("image/"))throw new Error("Choose an image file.");
+    if(file.size>12*1024*1024)throw new Error("Choose an image smaller than 12 MB.");
+    const database=await openWallpaperDB();
+    await new Promise((resolve,reject)=>{
+      const tx=database.transaction("wallpapers","readwrite");
+      tx.objectStore("wallpapers").put(file,"global");
+      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+    });
+    database.close();applyChatWallpaper(file);
+  }
+  function applyChatWallpaper(blob){
+    if(chatWallpaperObjectUrl)URL.revokeObjectURL(chatWallpaperObjectUrl);
+    chatWallpaperObjectUrl=URL.createObjectURL(blob);
+    $("messages").style.setProperty("--chat-wallpaper-image",'url("'+chatWallpaperObjectUrl+'")');
+    $("messages").classList.add("has-wallpaper");
+  }
+  async function loadChatWallpaper(){
+    try{
+      const database=await openWallpaperDB();
+      const blob=await new Promise((resolve,reject)=>{
+        const request=database.transaction("wallpapers","readonly").objectStore("wallpapers").get("global");
+        request.onsuccess=()=>resolve(request.result||null);request.onerror=()=>reject(request.error);
+      });
+      database.close();
+      if(blob)applyChatWallpaper(blob);
+      else $("messages").classList.remove("has-wallpaper");
+    }catch(error){console.warn("Chat wallpaper could not be loaded:",error);}
+  }
+  async function clearChatWallpaper(){
+    const database=await openWallpaperDB();
+    await new Promise((resolve,reject)=>{
+      const tx=database.transaction("wallpapers","readwrite");
+      tx.objectStore("wallpapers").delete("global");
+      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+    });
+    database.close();
+    if(chatWallpaperObjectUrl)URL.revokeObjectURL(chatWallpaperObjectUrl);
+    chatWallpaperObjectUrl=null;
+    $("messages").style.removeProperty("--chat-wallpaper-image");
+    $("messages").classList.remove("has-wallpaper");
+  }
   function bindEvents(){
      window.addEventListener("online",updateNetworkStatus);window.addEventListener("offline",updateNetworkStatus);updateNetworkStatus();
+     $("chatWallpaperBtn").addEventListener("click",()=>{$("chatWallpaperInput").click();});
+     $("chatWallpaperInput").addEventListener("change",async e=>{
+       const file=e.target.files?.[0];e.target.value="";
+       if(!file)return;
+       try{await saveChatWallpaper(file);toast("Chat background updated.");}
+       catch(error){toast("Could not set chat background: "+errorText(error));}
+     });
+     $("chatWallpaperBtn").addEventListener("contextmenu",async e=>{
+       e.preventDefault();
+       try{await clearChatWallpaper();toast("Chat background reset.");}
+       catch(error){toast("Could not reset background: "+errorText(error));}
+     });
+     loadChatWallpaper();
      $("cancelReplyBtn").addEventListener("click", cancelReply);
     $("createGroupBtn").addEventListener("click",openGroupModal);
     $("closeForwardModal").addEventListener("click",()=>$("forwardModal").classList.add("hidden"));
