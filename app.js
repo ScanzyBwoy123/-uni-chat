@@ -58,7 +58,7 @@ onlineUsers: new Set()
     const localPart=(email.split("@")[0]||"").toLowerCase();
     if(localPart.length>=4&&normalized.includes(localPart))return "Do not include your email name in your password.";
     if(username&&username.length>=4&&normalized.includes(username.toLowerCase()))return "Do not include your username in your password.";
-    if(/(.)\\1{3,}/i.test(password)||/(?:0123|1234|2345|3456|4567|5678|6789|9876|8765|7654|6543|5432|4321|abcd|bcde|cdef|qwer|asdf)/i.test(password))return "Avoid repeated characters and predictable sequences.";
+    if(/(.)\1{3,}/i.test(password)||/(?:0123|1234|2345|3456|4567|5678|6789|9876|8765|7654|6543|5432|4321|abcd|bcde|cdef|qwer|asdf)/i.test(password))return "Avoid repeated characters and predictable sequences.";
     return "";
   }
   function showAuthError(message){ui.authError.textContent=message;ui.authMessage.textContent="";}
